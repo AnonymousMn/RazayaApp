@@ -8,7 +8,15 @@ import 'package:material_ui/material_ui.dart';
 const _green = Color(0xFF087D0B);
 const _lightGreen = Color(0xFF4CAF27);
 const _ink = Color(0xFF101010);
-const _muted = Color(0xFF777777);
+const _muted = Color(0xFF526157);
+
+const _weekdays = <String>[
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+];
 
 void main() {
   runApp(const MyApp());
@@ -72,10 +80,34 @@ class MyApp extends StatelessWidget {
       title: 'MySkoller Ride',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: _green),
-        scaffoldBackgroundColor: Colors.white,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: _green,
+          primary: _green,
+          onSurface: _ink,
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF4F8F4),
         useMaterial3: true,
         fontFamily: 'Roboto',
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white.withValues(alpha: 0.78),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFB7CDB9)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFB7CDB9)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: _green, width: 2),
+          ),
+        ),
       ),
       home: const RideHomePage(),
     );
@@ -92,12 +124,13 @@ class RideHomePage extends StatefulWidget {
 class _RideHomePageState extends State<RideHomePage> {
   String _origin = 'Soshanguve';
   String _destination = 'Pretoria Boys';
-  String _rideStatus = 'Pickup Status';
+  String _rideStatus = 'Awaiting confirmation';
   String _fullName = 'Thami';
   String _address = '';
   String _phoneNumber = '';
   String _email = '';
   Uint8List? _profilePhoto;
+  int _selectedTabIndex = 0;
 
   bool get _isProfileComplete =>
       _fullName.trim().split(RegExp(r'\s+')).length >= 2 &&
@@ -208,83 +241,497 @@ class _RideHomePageState extends State<RideHomePage> {
           ),
         ),
         child: SafeArea(
-          child: SingleChildScrollView(
+          child: IndexedStack(
+            index: _selectedTabIndex,
+            children: [
+              _buildRideTab(),
+              _WeeklySchedulePage(
+                origin: _origin,
+                destination: _destination,
+                rideStatus: _rideStatus,
+                onOpenRide: () => setState(() => _selectedTabIndex = 0),
+              ),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTabIndex,
+        onDestinationSelected: (index) =>
+            setState(() => _selectedTabIndex = index),
+        backgroundColor: const Color(0xFFF8FBF8),
+        indicatorColor: const Color(0xFFDDEEDF),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.directions_bus_outlined),
+            selectedIcon: Icon(Icons.directions_bus_rounded),
+            label: 'Ride',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.calendar_view_week_outlined),
+            selectedIcon: Icon(Icons.calendar_view_week_rounded),
+            label: 'Schedule',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRideTab() {
+    return SingleChildScrollView(
+      child: Column(
+        children: [
+          _WelcomeHeader(firstName: _firstName),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
             child: Column(
               children: [
-                _WelcomeHeader(firstName: _firstName),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-                  child: Column(
-                    children: [
-                      _ProfileCard(
-                        fullName: _fullName,
-                        photo: _profilePhoto,
-                        isComplete: _isProfileComplete,
-                        missingDetails: _missingProfileDetails,
-                        onPressed: _editProfile,
+                _ProfileCard(
+                  fullName: _fullName,
+                  photo: _profilePhoto,
+                  isComplete: _isProfileComplete,
+                  missingDetails: _missingProfileDetails,
+                  onPressed: _editProfile,
+                ),
+                const SizedBox(height: 16),
+                _RouteCard(
+                  origin: _origin,
+                  destination: _destination,
+                  onEdit: _editRoute,
+                ),
+                const SizedBox(height: 16),
+                _ConfirmRideCard(
+                  rideStatus: _rideStatus,
+                  onSkip: () {
+                    setState(() => _rideStatus = 'Ride Skipped');
+                    _showMessage('This ride has been skipped.');
+                  },
+                  onConfirm: () {
+                    setState(() => _rideStatus = 'Pickup Confirmed');
+                    _showMessage('Pickup confirmed. Your driver is ready.');
+                  },
+                ),
+                const SizedBox(height: 16),
+                _ArrivalWidget(origin: _origin, destination: _destination),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ContactButton(
+                        icon: Icons.call_outlined,
+                        label: 'Call driver',
+                        onPressed: () =>
+                            _showMessage('Calling David Makhubela…'),
                       ),
-                      const SizedBox(height: 18),
-                      _RouteCard(
-                        origin: _origin,
-                        destination: _destination,
-                        onEdit: _editRoute,
-                      ),
-                      const SizedBox(height: 18),
-                      _ArrivalWidget(
-                        origin: _origin,
-                        destination: _destination,
-                      ),
-                      const SizedBox(height: 18),
-                      _ConfirmRideCard(
-                        rideStatus: _rideStatus,
-                        onSkip: () {
-                          setState(() => _rideStatus = 'Ride Skipped');
-                          _showMessage('This ride has been skipped.');
-                        },
-                        onConfirm: () {
-                          setState(() => _rideStatus = 'Pickup Confirmed');
-                          _showMessage(
-                            'Pickup confirmed. Your driver is ready.',
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 32),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _ContactButton(
-                              icon: Icons.call,
-                              label: 'Call Driver',
-                              onPressed: () =>
-                                  _showMessage('Calling David Makhubela…'),
-                            ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ContactButton(
+                        icon: Icons.chat_bubble_outline,
+                        label: 'Message driver',
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (context) => const DriverMessagingPage(),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _ContactButton(
-                              icon: Icons.chat_bubble_outline,
-                              label: 'Message Driver',
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (context) =>
-                                      const DriverMessagingPage(),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WeeklySchedulePage extends StatelessWidget {
+  const _WeeklySchedulePage({
+    required this.origin,
+    required this.destination,
+    required this.rideStatus,
+    required this.onOpenRide,
+  });
+
+  final String origin;
+  final String destination;
+  final String rideStatus;
+  final VoidCallback onOpenRide;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final monday = today.subtract(Duration(days: today.weekday - 1));
+    final friday = monday.add(const Duration(days: 4));
+    final dateRange = monday.month == friday.month
+        ? '${_monthName(monday.month)} ${monday.day}–${friday.day}'
+        : '${_monthName(monday.month)} ${monday.day} – ${_monthName(friday.month)} ${friday.day}';
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+      children: [
+        const Text(
+          'WEEKLY OVERVIEW',
+          style: TextStyle(
+            color: _green,
+            fontSize: 12,
+            letterSpacing: 1.2,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Semantics(
+          header: true,
+          child: Text(
+            'Your school rides',
+            style: TextStyle(
+              color: _ink,
+              fontSize: 26,
+              height: 1.2,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        const Text(
+          'Plan ahead and know what is coming up.',
+          style: TextStyle(color: _muted, fontSize: 15, height: 1.4),
+        ),
+        const SizedBox(height: 18),
+        _GlassCard(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE3F1E4),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: const Icon(
+                  Icons.calendar_month_outlined,
+                  color: _green,
+                  size: 25,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Week of $dateRange',
+                      style: const TextStyle(
+                        color: _ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    const Text(
+                      'Monday to Friday · 2 rides each day',
+                      style: TextStyle(color: _muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'Sample times shown for preview',
+          style: TextStyle(color: _muted, fontSize: 12),
+        ),
+        const SizedBox(height: 22),
+        ...List<Widget>.generate(5, (index) {
+          final date = monday.add(Duration(days: index));
+          final isToday = date == today;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: _ScheduleDayCard(
+              date: date,
+              dayName: _weekdays[index],
+              isToday: isToday,
+              origin: origin,
+              destination: destination,
+              morningStatus: isToday
+                  ? rideStatus
+                  : date.isBefore(today)
+                  ? 'Completed'
+                  : 'Scheduled',
+              returnStatus: date.isBefore(today) ? 'Completed' : 'Scheduled',
+              onOpenRide: isToday ? onOpenRide : null,
+            ),
+          );
+        }),
+      ],
+    );
+  }
+}
+
+class _ScheduleDayCard extends StatelessWidget {
+  const _ScheduleDayCard({
+    required this.date,
+    required this.dayName,
+    required this.isToday,
+    required this.origin,
+    required this.destination,
+    required this.morningStatus,
+    required this.returnStatus,
+    required this.onOpenRide,
+  });
+
+  final DateTime date;
+  final String dayName;
+  final bool isToday;
+  final String origin;
+  final String destination;
+  final String morningStatus;
+  final String returnStatus;
+  final VoidCallback? onOpenRide;
+
+  @override
+  Widget build(BuildContext context) {
+    return _GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 54,
+                constraints: const BoxConstraints(minHeight: 54),
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE3F1E4),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      dayName.substring(0, 3).toUpperCase(),
+                      style: const TextStyle(
+                        color: _green,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      '${date.day}',
+                      style: const TextStyle(
+                        color: _ink,
+                        fontSize: 20,
+                        height: 1.15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        dayName,
+                        style: const TextStyle(
+                          color: _ink,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${_monthName(date.month)} ${date.day}',
+                      style: const TextStyle(color: _muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              if (isToday)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE3F1E4),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    'Today',
+                    style: TextStyle(
+                      color: _green,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _ScheduleLeg(
+            time: '06:10',
+            label: 'School drop-off',
+            route: '$origin → $destination',
+            status: morningStatus,
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 47, top: 12, bottom: 12),
+            child: Container(height: 1, color: const Color(0xFFDCE8DD)),
+          ),
+          _ScheduleLeg(
+            time: '14:30',
+            label: 'Return ride',
+            route: '$destination → $origin',
+            status: returnStatus,
+          ),
+          if (onOpenRide != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onOpenRide,
+                icon: const Icon(Icons.directions_bus_outlined, size: 18),
+                label: const Text('Review today’s ride'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _green,
+                  minimumSize: const Size.fromHeight(48),
+                  side: const BorderSide(color: Color(0xFF9ABD9D)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ScheduleLeg extends StatelessWidget {
+  const _ScheduleLeg({
+    required this.time,
+    required this.label,
+    required this.route,
+    required this.status,
+  });
+
+  final String time;
+  final String label;
+  final String route;
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final statusText = switch (status) {
+      'Pickup Confirmed' => 'Confirmed',
+      'Ride Skipped' => 'Skipped',
+      'Awaiting confirmation' => 'Needs confirmation',
+      _ => status,
+    };
+    return Semantics(
+      container: true,
+      label: '$label at $time, $route, $statusText',
+      excludeSemantics: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F7F1),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: const Icon(
+              Icons.directions_bus_outlined,
+              color: _green,
+              size: 19,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      time,
+                      style: const TextStyle(
+                        color: _ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          color: _ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  route,
+                  style: const TextStyle(
+                    color: _muted,
+                    fontSize: 12,
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  statusText,
+                  style: TextStyle(
+                    color: status == 'Pickup Confirmed' ? _green : _muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
+
+String _monthName(int month) => const [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+][month - 1];
 
 class _WelcomeHeader extends StatelessWidget {
   const _WelcomeHeader({required this.firstName});
@@ -317,30 +764,35 @@ class _WelcomeHeader extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: 32,
-            top: 34,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Good Morning,',
-                  style: TextStyle(
-                    color: _ink,
-                    fontSize: 20,
-                    height: 1.15,
-                    fontWeight: FontWeight.w400,
+            left: 24,
+            top: 31,
+            child: Semantics(
+              header: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Good Morning,',
+                    style: TextStyle(
+                      color: _ink,
+                      fontSize: 18,
+                      height: 1.2,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-                Text(
-                  '$firstName!',
-                  style: const TextStyle(
-                    color: _green,
-                    fontSize: 30,
-                    height: 1.15,
-                    fontWeight: FontWeight.w700,
+                  Text(
+                    '$firstName!',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _green,
+                      fontSize: 28,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -373,13 +825,18 @@ class _ProfileCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 25,
-            backgroundColor: const Color(0xFFDDEEDF),
-            backgroundImage: photo == null ? null : MemoryImage(photo!),
-            child: photo == null
-                ? const Icon(Icons.person_outline, color: _green, size: 28)
-                : null,
+          Semantics(
+            image: true,
+            label: photo == null ? 'Profile placeholder' : 'Profile photo',
+            excludeSemantics: true,
+            child: CircleAvatar(
+              radius: 25,
+              backgroundColor: const Color(0xFFDDEEDF),
+              backgroundImage: photo == null ? null : MemoryImage(photo!),
+              child: photo == null
+                  ? const Icon(Icons.person_outline, color: _green, size: 28)
+                  : null,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -388,11 +845,10 @@ class _ProfileCard extends StatelessWidget {
               children: [
                 Text(
                   displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
                   style: const TextStyle(
                     color: _ink,
-                    fontSize: 13,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -406,8 +862,8 @@ class _ProfileCard extends StatelessWidget {
                         isComplete
                             ? Icons.check_circle_outline
                             : Icons.info_outline,
-                        color: isComplete ? _green : const Color(0xFF9A6410),
-                        size: 15,
+                        color: isComplete ? _green : const Color(0xFF80530D),
+                        size: 17,
                       ),
                       const SizedBox(width: 5),
                       Flexible(
@@ -420,8 +876,9 @@ class _ProfileCard extends StatelessWidget {
                           style: TextStyle(
                             color: isComplete
                                 ? _green
-                                : const Color(0xFF80530D),
-                            fontSize: 10,
+                                : const Color(0xFF70480A),
+                            fontSize: 12,
+                            height: 1.25,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -739,82 +1196,66 @@ class _RouteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _GlassCard(
-      height: 82,
-      padding: const EdgeInsets.fromLTRB(20, 10, 18, 10),
+      padding: const EdgeInsets.fromLTRB(18, 15, 12, 15),
       child: Row(
         children: [
-          SizedBox(
-            width: 62,
-            child: Stack(
-              alignment: Alignment.center,
+          const SizedBox(
+            width: 30,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Positioned(
-                  top: 0,
-                  child: Icon(
-                    Icons.location_on_outlined,
-                    size: 31,
-                    color: _ink,
-                  ),
-                ),
-                Positioned(
-                  bottom: 1,
-                  left: 9,
-                  child: Transform.rotate(
-                    angle: -0.5,
-                    child: const Icon(
-                      Icons.near_me_outlined,
-                      size: 22,
-                      color: _ink,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: 9,
-                  right: 7,
-                  child: Container(width: 21, height: 1, color: _ink),
-                ),
+                Icon(Icons.radio_button_checked, color: _green, size: 18),
+                SizedBox(height: 4),
+                SizedBox(height: 15, child: VerticalDivider(width: 1)),
+                SizedBox(height: 4),
+                Icon(Icons.location_on_outlined, color: _ink, size: 20),
               ],
             ),
           ),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'YOUR ROUTE',
-                  style: TextStyle(fontSize: 9, letterSpacing: 0.3),
+                  'PICKUP',
+                  style: TextStyle(
+                    color: _muted,
+                    fontSize: 12,
+                    letterSpacing: 0.7,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        origin,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 6),
-                      child: Icon(Icons.arrow_forward, size: 19),
-                    ),
-                    Flexible(
-                      child: Text(
-                        destination,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
+                Text(
+                  origin,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                const Text(
+                  'SCHOOL',
+                  style: TextStyle(
+                    color: _muted,
+                    fontSize: 12,
+                    letterSpacing: 0.7,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  destination,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
@@ -823,11 +1264,14 @@ class _RouteCard extends StatelessWidget {
           TextButton(
             onPressed: onEdit,
             style: TextButton.styleFrom(
-              minimumSize: const Size(44, 28),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              backgroundColor: const Color(0xFFF5F5F5),
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              backgroundColor: const Color(0xFFF5F8F5),
               foregroundColor: _ink,
-              textStyle: const TextStyle(fontSize: 9),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             child: const Text('Edit'),
           ),
@@ -861,7 +1305,7 @@ class _ArrivalWidget extends StatelessWidget {
                       'TRIP PROGRESS',
                       style: TextStyle(
                         color: _muted,
-                        fontSize: 9,
+                        fontSize: 12,
                         letterSpacing: 1.1,
                         fontWeight: FontWeight.w700,
                       ),
@@ -871,7 +1315,7 @@ class _ArrivalWidget extends StatelessWidget {
                       '4.2 km to finish',
                       style: TextStyle(
                         color: _ink,
-                        fontSize: 13,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -894,7 +1338,7 @@ class _ArrivalWidget extends StatelessWidget {
                       '18 min',
                       style: TextStyle(
                         color: _green,
-                        fontSize: 18,
+                        fontSize: 22,
                         height: 1,
                         fontWeight: FontWeight.w800,
                       ),
@@ -904,7 +1348,7 @@ class _ArrivalWidget extends StatelessWidget {
                       'ETA 6:30 AM',
                       style: TextStyle(
                         color: _muted,
-                        fontSize: 8,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -917,6 +1361,7 @@ class _ArrivalWidget extends StatelessWidget {
           Semantics(
             label:
                 'Vehicle is 4.2 kilometres from $destination, estimated arrival in 18 minutes',
+            excludeSemantics: true,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final carLeft = (constraints.maxWidth * 0.66 - 17).clamp(
@@ -1009,7 +1454,7 @@ class _ArrivalWidget extends StatelessWidget {
                   origin,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _muted, fontSize: 9),
+                  style: const TextStyle(color: _muted, fontSize: 12),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1019,7 +1464,7 @@ class _ArrivalWidget extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: _green,
-                  fontSize: 9,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1045,21 +1490,58 @@ class _ConfirmRideCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _GlassCard(
-      height: 228,
-      padding: const EdgeInsets.fromLTRB(13, 14, 20, 18),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(left: 4),
-            child: Text(
-              'Confirm Ride',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-            ),
+          const Text(
+            'Confirm your ride',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 21),
+          const SizedBox(height: 4),
+          const Text(
+            'Slide the bus or choose a button below.',
+            style: TextStyle(color: _muted, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
           _RideActions(onSkip: onSkip, onConfirm: onConfirm),
-          const SizedBox(height: 20),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onSkip,
+                  icon: const Icon(Icons.close_rounded),
+                  label: const Text('Skip ride'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _ink,
+                    minimumSize: const Size(48, 48),
+                    side: const BorderSide(color: Color(0xFF9BA99C)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onConfirm,
+                  icon: const Icon(Icons.check_rounded),
+                  label: const Text('Confirm pickup'),
+                  style: FilledButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: _green,
+                    minimumSize: const Size(48, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
           _DriverStatus(rideStatus: rideStatus),
         ],
       ),
@@ -1097,12 +1579,12 @@ class _RideActionsState extends State<_RideActions> {
 
         return Semantics(
           slider: true,
-          label: 'Ride confirmation',
+          label: 'Ride confirmation. Slide to skip or confirm today’s pickup.',
           value: _thumbFraction < 0.5
-              ? 'Slide left to skip'
-              : 'Slide right to confirm pickup',
-          increasedValue: 'Slide farther right to confirm pickup',
-          decreasedValue: 'Slide farther left to skip',
+              ? 'Move left to skip this ride'
+              : 'Move right to confirm pickup',
+          increasedValue: 'Confirm pickup',
+          decreasedValue: 'Skip this ride',
           onDecrease: widget.onSkip,
           onIncrease: widget.onConfirm,
           child: GestureDetector(
@@ -1143,7 +1625,7 @@ class _RideActionsState extends State<_RideActions> {
               });
             },
             child: SizedBox(
-              height: 60,
+              height: 64,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(30),
                 child: Stack(
@@ -1169,16 +1651,16 @@ class _RideActionsState extends State<_RideActions> {
                                       'Skip',
                                       style: TextStyle(
                                         color: _muted,
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                     SizedBox(height: 3),
                                     Text(
-                                      'Skip this morning',
+                                      'This ride',
                                       style: TextStyle(
                                         color: _muted,
-                                        fontSize: 8,
+                                        fontSize: 12,
                                       ),
                                     ),
                                   ],
@@ -1206,7 +1688,7 @@ class _RideActionsState extends State<_RideActions> {
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           color: Colors.white,
-                                          fontSize: 11,
+                                          fontSize: 12,
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
@@ -1214,8 +1696,8 @@ class _RideActionsState extends State<_RideActions> {
                                       Text(
                                         "I'll be ready",
                                         style: TextStyle(
-                                          color: Color(0xFFD8F3D2),
-                                          fontSize: 9,
+                                          color: Color(0xFFE5F4E2),
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ],
@@ -1289,7 +1771,7 @@ class _DriverStatus extends StatelessWidget {
         ? _green
         : isNotReady
         ? const Color(0xFFB3261E)
-        : _lightGreen;
+        : const Color(0xFF80530D);
     final statusIcon = isReady
         ? Icons.check
         : isNotReady
@@ -1299,8 +1781,7 @@ class _DriverStatus extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeOutCubic,
-      height: 68,
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: statusColor.withValues(alpha: 0.08),
         border: Border.all(
@@ -1318,8 +1799,8 @@ class _DriverStatus extends StatelessWidget {
               children: [
                 const CircleAvatar(
                   radius: 24,
-                  backgroundColor: Color(0xFFD5E0E2),
-                  child: Text('👨🏽', style: TextStyle(fontSize: 27)),
+                  backgroundColor: Color(0xFFDDEEDF),
+                  child: Icon(Icons.person_outline, color: _green, size: 30),
                 ),
                 Positioned(
                   right: 1,
@@ -1369,11 +1850,10 @@ class _DriverStatus extends StatelessWidget {
                   child: Text(
                     rideStatus,
                     key: ValueKey(rideStatus),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
                     style: TextStyle(
                       color: statusColor,
-                      fontSize: 10,
+                      fontSize: 13,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1381,18 +1861,17 @@ class _DriverStatus extends StatelessWidget {
                 const SizedBox(height: 3),
                 const Text(
                   'Driver: David Makhubela',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
                   style: TextStyle(
                     color: _ink,
-                    fontSize: 10,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 3),
                 const Text(
                   'Arriving by 06:30 AM',
-                  style: TextStyle(color: _muted, fontSize: 10),
+                  style: TextStyle(color: _muted, fontSize: 12),
                 ),
               ],
             ),
@@ -1494,7 +1973,7 @@ class _DriverMessagingPageState extends State<DriverMessagingPage> {
                 SizedBox(height: 2),
                 Text(
                   'Your driver',
-                  style: TextStyle(color: _muted, fontSize: 11),
+                  style: TextStyle(color: _muted, fontSize: 13),
                 ),
               ],
             ),
@@ -1593,6 +2072,7 @@ class _MessageBubble extends StatelessWidget {
                   width: 220,
                   height: 180,
                   fit: BoxFit.cover,
+                  semanticLabel: 'Photo message',
                 ),
               ),
             if (message.text case final text?)
@@ -1663,8 +2143,8 @@ class _MessageComposer extends StatelessWidget {
                       tooltip: 'Remove photo',
                       onPressed: onRemovePhoto,
                       constraints: const BoxConstraints.tightFor(
-                        width: 26,
-                        height: 26,
+                        width: 48,
+                        height: 48,
                       ),
                       padding: EdgeInsets.zero,
                       style: IconButton.styleFrom(
@@ -1735,23 +2215,21 @@ class _ContactButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 36,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
       child: OutlinedButton.icon(
         onPressed: onPressed,
-        icon: Icon(icon, size: 17),
+        icon: Icon(icon, size: 18),
         label: Text(
           label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
         style: OutlinedButton.styleFrom(
           foregroundColor: _ink,
           side: const BorderSide(color: _lightGreen, width: 1),
           shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          minimumSize: Size.zero,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          minimumSize: const Size(48, 48),
         ),
       ),
     );
