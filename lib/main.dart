@@ -472,7 +472,7 @@ class _WeeklySchedulePage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        const Semantics(
+        Semantics(
           header: true,
           child: Text(
             'Your school rides',
