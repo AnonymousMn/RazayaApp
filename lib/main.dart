@@ -124,6 +124,8 @@ class RideHomePage extends StatefulWidget {
 class _RideHomePageState extends State<RideHomePage> {
   String _origin = 'Soshanguve';
   String _destination = 'Pretoria Boys';
+  String _originType = 'Home';
+  String _destinationType = 'School';
   String _rideStatus = 'Awaiting confirmation';
   String _fullName = 'Thami';
   String _address = '';
@@ -170,6 +172,13 @@ class _RideHomePageState extends State<RideHomePage> {
     setState(() {
       _fullName = profile.fullName;
       _address = profile.address;
+      if (profile.address.isNotEmpty) {
+        if (_originType == 'Home') {
+          _origin = profile.address;
+        } else if (_destinationType == 'Home') {
+          _destination = profile.address;
+        }
+      }
       _phoneNumber = profile.phoneNumber;
       _email = profile.email;
       _profilePhoto = profile.photo;
@@ -179,47 +188,106 @@ class _RideHomePageState extends State<RideHomePage> {
   Future<void> _editRoute() async {
     final originController = TextEditingController(text: _origin);
     final destinationController = TextEditingController(text: _destination);
+    var originType = _originType;
+    var destinationType = _destinationType;
     final updatedRoute = await showDialog<List<String>>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit your route'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: originController,
-              decoration: const InputDecoration(labelText: 'Pickup location'),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Pickup and drop-off'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: originType,
+                  decoration: const InputDecoration(labelText: 'Pickup type'),
+                  items: const ['Home', 'School', 'Other']
+                      .map(
+                        (type) =>
+                            DropdownMenuItem(value: type, child: Text(type)),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => originType = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: originController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(
+                    labelText: '$originType address',
+                    prefixIcon: const Icon(Icons.location_on_outlined),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                DropdownButtonFormField<String>(
+                  value: destinationType,
+                  decoration: const InputDecoration(labelText: 'Drop-off type'),
+                  items: const ['Home', 'School', 'Other']
+                      .map(
+                        (type) =>
+                            DropdownMenuItem(value: type, child: Text(type)),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => destinationType = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: destinationController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(
+                    labelText: '$destinationType address',
+                    prefixIcon: const Icon(Icons.flag_outlined),
+                  ),
+                ),
+              ],
             ),
-            TextField(
-              controller: destinationController,
-              decoration: const InputDecoration(labelText: 'Destination'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, [
+                originController.text.trim(),
+                originType,
+                destinationController.text.trim(),
+                destinationType,
+              ]),
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, [
-              originController.text.trim(),
-              destinationController.text.trim(),
-            ]),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
 
     if (updatedRoute != null &&
-        updatedRoute.length == 2 &&
-        updatedRoute.every((place) => place.isNotEmpty)) {
+        updatedRoute.length == 4 &&
+        updatedRoute[0].isNotEmpty &&
+        updatedRoute[2].isNotEmpty) {
       setState(() {
         _origin = updatedRoute[0];
-        _destination = updatedRoute[1];
+        _originType = updatedRoute[1];
+        _destination = updatedRoute[2];
+        _destinationType = updatedRoute[3];
+        if (_originType == 'Home') {
+          _address = _origin;
+        } else if (_destinationType == 'Home') {
+          _address = _destination;
+        }
       });
     }
+    originController.dispose();
+    destinationController.dispose();
   }
 
   void _showMessage(String message) {
@@ -248,8 +316,14 @@ class _RideHomePageState extends State<RideHomePage> {
               _WeeklySchedulePage(
                 origin: _origin,
                 destination: _destination,
+                originType: _originType,
+                destinationType: _destinationType,
                 rideStatus: _rideStatus,
                 onOpenRide: () => setState(() => _selectedTabIndex = 0),
+              ),
+              _FareBalancePage(
+                onPay: () =>
+                    _showMessage('Payment setup is not connected yet.'),
               ),
             ],
           ),
@@ -272,6 +346,11 @@ class _RideHomePageState extends State<RideHomePage> {
             selectedIcon: Icon(Icons.calendar_view_week_rounded),
             label: 'Schedule',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+            label: 'Fare',
+          ),
         ],
       ),
     );
@@ -281,22 +360,29 @@ class _RideHomePageState extends State<RideHomePage> {
     return SingleChildScrollView(
       child: Column(
         children: [
-          _WelcomeHeader(firstName: _firstName),
+          _WelcomeHeader(
+            firstName: _firstName,
+            onProfile: _isProfileComplete ? _editProfile : null,
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
             child: Column(
               children: [
-                _ProfileCard(
-                  fullName: _fullName,
-                  photo: _profilePhoto,
-                  isComplete: _isProfileComplete,
-                  missingDetails: _missingProfileDetails,
-                  onPressed: _editProfile,
-                ),
-                const SizedBox(height: 16),
+                if (!_isProfileComplete) ...[
+                  _ProfileCard(
+                    fullName: _fullName,
+                    photo: _profilePhoto,
+                    isComplete: false,
+                    missingDetails: _missingProfileDetails,
+                    onPressed: _editProfile,
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 _RouteCard(
                   origin: _origin,
                   destination: _destination,
+                  originType: _originType,
+                  destinationType: _destinationType,
                   onEdit: _editRoute,
                 ),
                 const SizedBox(height: 16),
@@ -351,12 +437,16 @@ class _WeeklySchedulePage extends StatelessWidget {
   const _WeeklySchedulePage({
     required this.origin,
     required this.destination,
+    required this.originType,
+    required this.destinationType,
     required this.rideStatus,
     required this.onOpenRide,
   });
 
   final String origin;
   final String destination;
+  final String originType;
+  final String destinationType;
   final String rideStatus;
   final VoidCallback onOpenRide;
 
@@ -458,6 +548,8 @@ class _WeeklySchedulePage extends StatelessWidget {
               isToday: isToday,
               origin: origin,
               destination: destination,
+              originType: originType,
+              destinationType: destinationType,
               morningStatus: isToday
                   ? rideStatus
                   : date.isBefore(today)
@@ -473,6 +565,94 @@ class _WeeklySchedulePage extends StatelessWidget {
   }
 }
 
+class _FareBalancePage extends StatelessWidget {
+  const _FareBalancePage({required this.onPay});
+
+  final VoidCallback onPay;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+      children: [
+        const Text(
+          'FARE ACCOUNT',
+          style: TextStyle(
+            color: _green,
+            fontSize: 12,
+            letterSpacing: 1.2,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Semantics(
+          header: true,
+          child: Text(
+            'Fare balance',
+            style: TextStyle(
+              color: _ink,
+              fontSize: 26,
+              height: 1.2,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        const Text(
+          'View what you owe for your rides.',
+          style: TextStyle(color: _muted, fontSize: 15, height: 1.4),
+        ),
+        const SizedBox(height: 22),
+        _GlassCard(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Balance due',
+                style: TextStyle(
+                  color: _muted,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'R 250.00',
+                style: TextStyle(
+                  color: _ink,
+                  fontSize: 34,
+                  height: 1.15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Example balance',
+                style: TextStyle(color: _muted, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: onPay,
+          icon: const Icon(Icons.payments_outlined),
+          label: const Text('Pay balance'),
+          style: FilledButton.styleFrom(
+            foregroundColor: Colors.white,
+            backgroundColor: _green,
+            minimumSize: const Size.fromHeight(54),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ScheduleDayCard extends StatelessWidget {
   const _ScheduleDayCard({
     required this.date,
@@ -480,6 +660,8 @@ class _ScheduleDayCard extends StatelessWidget {
     required this.isToday,
     required this.origin,
     required this.destination,
+    required this.originType,
+    required this.destinationType,
     required this.morningStatus,
     required this.returnStatus,
     required this.onOpenRide,
@@ -490,6 +672,8 @@ class _ScheduleDayCard extends StatelessWidget {
   final bool isToday;
   final String origin;
   final String destination;
+  final String originType;
+  final String destinationType;
   final String morningStatus;
   final String returnStatus;
   final VoidCallback? onOpenRide;
@@ -583,7 +767,7 @@ class _ScheduleDayCard extends StatelessWidget {
           _ScheduleLeg(
             time: '06:10',
             label: 'School drop-off',
-            route: '$origin → $destination',
+            route: '$originType · $origin → $destinationType · $destination',
             status: morningStatus,
           ),
           Padding(
@@ -593,7 +777,7 @@ class _ScheduleDayCard extends StatelessWidget {
           _ScheduleLeg(
             time: '14:30',
             label: 'Return ride',
-            route: '$destination → $origin',
+            route: '$destinationType · $destination → $originType · $origin',
             status: returnStatus,
           ),
           if (onOpenRide != null) ...[
@@ -734,9 +918,10 @@ String _monthName(int month) => const [
 ][month - 1];
 
 class _WelcomeHeader extends StatelessWidget {
-  const _WelcomeHeader({required this.firstName});
+  const _WelcomeHeader({required this.firstName, required this.onProfile});
 
   final String firstName;
+  final VoidCallback? onProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -795,6 +980,21 @@ class _WelcomeHeader extends StatelessWidget {
               ),
             ),
           ),
+          if (onProfile != null)
+            Positioned(
+              right: 18,
+              top: 22,
+              child: IconButton.filledTonal(
+                tooltip: 'Edit profile',
+                onPressed: onProfile,
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.88),
+                  foregroundColor: _green,
+                  minimumSize: const Size(48, 48),
+                ),
+                icon: const Icon(Icons.person_outline),
+              ),
+            ),
         ],
       ),
     );
@@ -1186,11 +1386,15 @@ class _RouteCard extends StatelessWidget {
   const _RouteCard({
     required this.origin,
     required this.destination,
+    required this.originType,
+    required this.destinationType,
     required this.onEdit,
   });
 
   final String origin;
   final String destination;
+  final String originType;
+  final String destinationType;
   final VoidCallback onEdit;
 
   @override
@@ -1218,9 +1422,9 @@ class _RouteCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'PICKUP',
-                  style: TextStyle(
+                Text(
+                  'PICKUP · ${originType.toUpperCase()}',
+                  style: const TextStyle(
                     color: _muted,
                     fontSize: 12,
                     letterSpacing: 0.7,
@@ -1238,9 +1442,9 @@ class _RouteCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 7),
-                const Text(
-                  'SCHOOL',
-                  style: TextStyle(
+                Text(
+                  'DROP-OFF · ${destinationType.toUpperCase()}',
+                  style: const TextStyle(
                     color: _muted,
                     fontSize: 12,
                     letterSpacing: 0.7,
@@ -1500,47 +1704,11 @@ class _ConfirmRideCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Slide the bus or choose a button below.',
+            'Slide the bus to respond.',
             style: TextStyle(color: _muted, fontSize: 13),
           ),
           const SizedBox(height: 14),
           _RideActions(onSkip: onSkip, onConfirm: onConfirm),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onSkip,
-                  icon: const Icon(Icons.close_rounded),
-                  label: const Text('Skip ride'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _ink,
-                    minimumSize: const Size(48, 48),
-                    side: const BorderSide(color: Color(0xFF9BA99C)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: onConfirm,
-                  icon: const Icon(Icons.check_rounded),
-                  label: const Text('Confirm pickup'),
-                  style: FilledButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    backgroundColor: _green,
-                    minimumSize: const Size(48, 48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
           const SizedBox(height: 14),
           _DriverStatus(rideStatus: rideStatus),
         ],
