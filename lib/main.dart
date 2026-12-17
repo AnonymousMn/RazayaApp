@@ -257,12 +257,15 @@ class _RideHomePageState extends State<RideHomePage> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, [
-                originController.text.trim(),
-                originType,
-                destinationController.text.trim(),
-                destinationType,
-              ]),
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                Navigator.pop(context, [
+                  originController.text.trim(),
+                  originType,
+                  destinationController.text.trim(),
+                  destinationType,
+                ]);
+              },
               child: const Text('Save'),
             ),
           ],
@@ -368,16 +371,14 @@ class _RideHomePageState extends State<RideHomePage> {
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
             child: Column(
               children: [
-                if (!_isProfileComplete) ...[
-                  _ProfileCard(
-                    fullName: _fullName,
-                    photo: _profilePhoto,
-                    isComplete: false,
-                    missingDetails: _missingProfileDetails,
-                    onPressed: _editProfile,
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                _ProfileCard(
+                  fullName: _fullName,
+                  photo: _profilePhoto,
+                  isComplete: _isProfileComplete,
+                  missingDetails: _missingProfileDetails,
+                  onPressed: _editProfile,
+                ),
+                const SizedBox(height: 16),
                 _RouteCard(
                   origin: _origin,
                   destination: _destination,
@@ -414,7 +415,7 @@ class _RideHomePageState extends State<RideHomePage> {
                     Expanded(
                       child: _ContactButton(
                         icon: Icons.chat_bubble_outline,
-                        label: 'Message driver',
+                        label: 'Message Driver',
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (context) => const DriverMessagingPage(),
@@ -2090,6 +2091,7 @@ class _DriverMessagingPageState extends State<DriverMessagingPage> {
     final photo = _pendingPhoto;
     if (text.isEmpty && photo == null) return;
 
+    FocusScope.of(context).unfocus();
     setState(() {
       _messages.add(
         _ChatMessage(
