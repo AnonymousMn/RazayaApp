@@ -200,7 +200,7 @@ class _RideHomePageState extends State<RideHomePage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  value: originType,
+                  initialValue: originType,
                   decoration: const InputDecoration(labelText: 'Pickup type'),
                   items: const ['Home', 'School', 'Other']
                       .map(
@@ -225,7 +225,7 @@ class _RideHomePageState extends State<RideHomePage> {
                 ),
                 const SizedBox(height: 20),
                 DropdownButtonFormField<String>(
-                  value: destinationType,
+                  initialValue: destinationType,
                   decoration: const InputDecoration(labelText: 'Drop-off type'),
                   items: const ['Home', 'School', 'Other']
                       .map(
@@ -585,7 +585,7 @@ class _FareBalancePage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        const Semantics(
+        Semantics(
           header: true,
           child: Text(
             'Fare balance',
@@ -2407,9 +2407,8 @@ class _ContactButton extends StatelessWidget {
 class _GlassCard extends StatelessWidget {
   const _GlassCard({
     required this.child,
-    this.height,
     this.padding = EdgeInsets.zero,
-  });
+  }) : height = null;
 
   final Widget child;
   final double? height;
