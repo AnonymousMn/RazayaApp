@@ -103,6 +103,117 @@ class _RouteCard extends StatelessWidget {
   }
 }
 
+class _RouteEditorDialog extends StatefulWidget {
+  const _RouteEditorDialog({
+    required this.origin,
+    required this.destination,
+    required this.originType,
+    required this.destinationType,
+  });
+
+  final String origin;
+  final String destination;
+  final String originType;
+  final String destinationType;
+
+  @override
+  State<_RouteEditorDialog> createState() => _RouteEditorDialogState();
+}
+
+class _RouteEditorDialogState extends State<_RouteEditorDialog> {
+  late final _originController = TextEditingController(text: widget.origin);
+  late final _destinationController = TextEditingController(
+    text: widget.destination,
+  );
+  late String _originType = widget.originType;
+  late String _destinationType = widget.destinationType;
+
+  @override
+  void dispose() {
+    _originController.dispose();
+    _destinationController.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    FocusScope.of(context).unfocus();
+    Navigator.pop(context, [
+      _originController.text.trim(),
+      _originType,
+      _destinationController.text.trim(),
+      _destinationType,
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Pickup and drop-off'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: _originType,
+              decoration: const InputDecoration(labelText: 'Pickup type'),
+              items: const ['Home', 'School', 'Other']
+                  .map(
+                    (type) => DropdownMenuItem(value: type, child: Text(type)),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() => _originType = value);
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _originController,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: '$_originType address',
+                prefixIcon: const Icon(Icons.location_on_outlined),
+              ),
+            ),
+            const SizedBox(height: 20),
+            DropdownButtonFormField<String>(
+              initialValue: _destinationType,
+              decoration: const InputDecoration(labelText: 'Drop-off type'),
+              items: const ['Home', 'School', 'Other']
+                  .map(
+                    (type) => DropdownMenuItem(value: type, child: Text(type)),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() => _destinationType = value);
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _destinationController,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: '$_destinationType address',
+                prefixIcon: const Icon(Icons.flag_outlined),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
+    );
+  }
+}
+
 class _ArrivalWidget extends StatelessWidget {
   const _ArrivalWidget({required this.origin, required this.destination});
 

@@ -194,90 +194,13 @@ class _RideHomePageState extends State<RideHomePage> {
   }
 
   Future<void> _editRoute() async {
-    final originController = TextEditingController(text: _origin);
-    final destinationController = TextEditingController(text: _destination);
-    var originType = _originType;
-    var destinationType = _destinationType;
     final updatedRoute = await showDialog<List<String>>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Pickup and drop-off'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: originType,
-                  decoration: const InputDecoration(labelText: 'Pickup type'),
-                  items: const ['Home', 'School', 'Other']
-                      .map(
-                        (type) =>
-                            DropdownMenuItem(value: type, child: Text(type)),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      setDialogState(() => originType = value);
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: originController,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    labelText: '$originType address',
-                    prefixIcon: const Icon(Icons.location_on_outlined),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                DropdownButtonFormField<String>(
-                  initialValue: destinationType,
-                  decoration: const InputDecoration(labelText: 'Drop-off type'),
-                  items: const ['Home', 'School', 'Other']
-                      .map(
-                        (type) =>
-                            DropdownMenuItem(value: type, child: Text(type)),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      setDialogState(() => destinationType = value);
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: destinationController,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    labelText: '$destinationType address',
-                    prefixIcon: const Icon(Icons.flag_outlined),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                FocusScope.of(context).unfocus();
-                Navigator.pop(context, [
-                  originController.text.trim(),
-                  originType,
-                  destinationController.text.trim(),
-                  destinationType,
-                ]);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
+      builder: (context) => _RouteEditorDialog(
+        origin: _origin,
+        destination: _destination,
+        originType: _originType,
+        destinationType: _destinationType,
       ),
     );
 
@@ -297,10 +220,6 @@ class _RideHomePageState extends State<RideHomePage> {
         }
       });
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      originController.dispose();
-      destinationController.dispose();
-    });
   }
 
   void _showMessage(String message) {
