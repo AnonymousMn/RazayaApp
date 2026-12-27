@@ -200,7 +200,7 @@ class _RideHomePageState extends State<RideHomePage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  value: originType,
+                  initialValue: originType,
                   decoration: const InputDecoration(labelText: 'Pickup type'),
                   items: const ['Home', 'School', 'Other']
                       .map(
@@ -225,7 +225,7 @@ class _RideHomePageState extends State<RideHomePage> {
                 ),
                 const SizedBox(height: 20),
                 DropdownButtonFormField<String>(
-                  value: destinationType,
+                  initialValue: destinationType,
                   decoration: const InputDecoration(labelText: 'Drop-off type'),
                   items: const ['Home', 'School', 'Other']
                       .map(
@@ -257,12 +257,15 @@ class _RideHomePageState extends State<RideHomePage> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, [
-                originController.text.trim(),
-                originType,
-                destinationController.text.trim(),
-                destinationType,
-              ]),
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                Navigator.pop(context, [
+                  originController.text.trim(),
+                  originType,
+                  destinationController.text.trim(),
+                  destinationType,
+                ]);
+              },
               child: const Text('Save'),
             ),
           ],
@@ -368,16 +371,14 @@ class _RideHomePageState extends State<RideHomePage> {
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
             child: Column(
               children: [
-                if (!_isProfileComplete) ...[
-                  _ProfileCard(
-                    fullName: _fullName,
-                    photo: _profilePhoto,
-                    isComplete: false,
-                    missingDetails: _missingProfileDetails,
-                    onPressed: _editProfile,
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                _ProfileCard(
+                  fullName: _fullName,
+                  photo: _profilePhoto,
+                  isComplete: _isProfileComplete,
+                  missingDetails: _missingProfileDetails,
+                  onPressed: _editProfile,
+                ),
+                const SizedBox(height: 16),
                 _RouteCard(
                   origin: _origin,
                   destination: _destination,
@@ -414,7 +415,7 @@ class _RideHomePageState extends State<RideHomePage> {
                     Expanded(
                       child: _ContactButton(
                         icon: Icons.chat_bubble_outline,
-                        label: 'Message driver',
+                        label: 'Message Driver',
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (context) => const DriverMessagingPage(),
@@ -472,7 +473,7 @@ class _WeeklySchedulePage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        const Semantics(
+        Semantics(
           header: true,
           child: Text(
             'Your school rides',
@@ -585,7 +586,7 @@ class _FareBalancePage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        const Semantics(
+        Semantics(
           header: true,
           child: Text(
             'Fare balance',
@@ -2090,6 +2091,7 @@ class _DriverMessagingPageState extends State<DriverMessagingPage> {
     final photo = _pendingPhoto;
     if (text.isEmpty && photo == null) return;
 
+    FocusScope.of(context).unfocus();
     setState(() {
       _messages.add(
         _ChatMessage(
@@ -2407,9 +2409,8 @@ class _ContactButton extends StatelessWidget {
 class _GlassCard extends StatelessWidget {
   const _GlassCard({
     required this.child,
-    this.height,
     this.padding = EdgeInsets.zero,
-  });
+  }) : height = null;
 
   final Widget child;
   final double? height;
