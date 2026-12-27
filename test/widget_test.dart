@@ -11,8 +11,8 @@ void main() {
 
     expect(find.text('Good Morning,'), findsOneWidget);
     expect(find.text('Thami!'), findsOneWidget);
-    expect(find.text('Soshanguve'), findsOneWidget);
-    expect(find.text('Pretoria Boys'), findsOneWidget);
+    expect(find.text('Soshanguve').first, findsOneWidget);
+    expect(find.text('Pretoria Boys').first, findsOneWidget);
     expect(find.text('Driver: David Makhubela'), findsOneWidget);
 
     final slider = find.byKey(const ValueKey('ride-confirm-slider'));
@@ -20,6 +20,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pickup Confirmed'), findsOneWidget);
+    expect(slider, findsNothing);
+
+    final confirmation = find.byKey(const ValueKey('ride-confirmation-status'));
+    await tester.ensureVisible(confirmation);
+    await tester.tap(confirmation);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Awaiting confirmation'), findsOneWidget);
+    expect(slider, findsOneWidget);
   });
 
   testWidgets('skips the ride by sliding left', (tester) async {
@@ -30,6 +39,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ride Skipped'), findsOneWidget);
+    expect(slider, findsNothing);
+
+    final confirmation = find.byKey(const ValueKey('ride-confirmation-status'));
+    await tester.ensureVisible(confirmation);
+    await tester.tap(confirmation);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Awaiting confirmation'), findsOneWidget);
+    expect(slider, findsOneWidget);
   });
 
   testWidgets('shows car progress, remaining distance, and arrival estimate', (
@@ -61,8 +79,8 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Hatfield'), findsOneWidget);
-    expect(find.text('School'), findsOneWidget);
+    expect(find.text('Hatfield').first, findsOneWidget);
+    expect(find.text('School').first, findsOneWidget);
   });
 
   testWidgets('opens driver messaging and sends a text message', (
