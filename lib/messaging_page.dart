@@ -17,6 +17,7 @@ class _DriverMessagingPageState extends State<DriverMessagingPage> {
     const _ChatMessage(text: 'Thanks, I’ll be ready.', isMine: true),
   ];
   Uint8List? _pendingPhoto;
+  bool _isSending = false;
 
   @override
   void dispose() {
@@ -36,21 +37,28 @@ class _DriverMessagingPageState extends State<DriverMessagingPage> {
   }
 
   void _sendMessage() {
+    if (_isSending) return;
     final text = _messageController.text.trim();
     final photo = _pendingPhoto;
     if (text.isEmpty && photo == null) return;
 
     FocusScope.of(context).unfocus();
-    setState(() {
-      _messages.add(
-        _ChatMessage(
-          text: text.isEmpty ? null : text,
-          photo: photo,
-          isMine: true,
-        ),
-      );
-      _pendingPhoto = null;
-      _messageController.clear();
+    setState(() => _isSending = true);
+    Future<void>.delayed(_previewActionDelay, () {
+      if (!mounted) return;
+      setState(() {
+        _messages.add(
+          _ChatMessage(
+            text: text.isEmpty ? null : text,
+            photo: photo,
+            isMine: true,
+          ),
+        );
+        _pendingPhoto = null;
+        _messageController.clear();
+        _isSending = false;
+      });
+      _showMessage('Message added to preview only; it was not sent.');
     });
   }
 
@@ -127,6 +135,7 @@ class _DriverMessagingPageState extends State<DriverMessagingPage> {
             _MessageComposer(
               controller: _messageController,
               pendingPhoto: _pendingPhoto,
+              isSending: _isSending,
               onChoosePhoto: _choosePhoto,
               onRemovePhoto: () => setState(() => _pendingPhoto = null),
               onSend: _sendMessage,
@@ -217,6 +226,7 @@ class _MessageComposer extends StatelessWidget {
   const _MessageComposer({
     required this.controller,
     required this.pendingPhoto,
+    required this.isSending,
     required this.onChoosePhoto,
     required this.onRemovePhoto,
     required this.onSend,
@@ -224,6 +234,7 @@ class _MessageComposer extends StatelessWidget {
 
   final TextEditingController controller;
   final Uint8List? pendingPhoto;
+  final bool isSending;
   final VoidCallback onChoosePhoto;
   final VoidCallback onRemovePhoto;
   final VoidCallback onSend;
@@ -260,7 +271,7 @@ class _MessageComposer extends StatelessWidget {
                     right: -7,
                     child: IconButton(
                       tooltip: 'Remove photo',
-                      onPressed: onRemovePhoto,
+                      onPressed: isSending ? null : onRemovePhoto,
                       constraints: const BoxConstraints.tightFor(
                         width: 48,
                         height: 48,
@@ -280,13 +291,14 @@ class _MessageComposer extends StatelessWidget {
             children: [
               IconButton(
                 tooltip: 'Add a photo',
-                onPressed: onChoosePhoto,
+                onPressed: isSending ? null : onChoosePhoto,
                 color: _green,
                 icon: const Icon(Icons.camera_alt_outlined),
               ),
               Expanded(
                 child: TextField(
                   controller: controller,
+                  enabled: !isSending,
                   minLines: 1,
                   maxLines: 4,
                   textCapitalization: TextCapitalization.sentences,
@@ -309,12 +321,29 @@ class _MessageComposer extends StatelessWidget {
               const SizedBox(width: 8),
               IconButton.filled(
                 tooltip: 'Send message',
-                onPressed: onSend,
+                onPressed: isSending ? null : onSend,
                 style: IconButton.styleFrom(backgroundColor: _green),
-                icon: const Icon(Icons.send_rounded, size: 19),
+                icon: isSending
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.send_rounded, size: 19),
               ),
             ],
           ),
+          if (isSending)
+            const Padding(
+              padding: EdgeInsets.only(left: 12, top: 6),
+              child: Text(
+                'Sending…',
+                style: TextStyle(color: _muted, fontSize: 12),
+              ),
+            ),
         ],
       ),
     );

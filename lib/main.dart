@@ -12,11 +12,13 @@ part 'ride_widgets.dart';
 part 'messaging_page.dart';
 part 'common_widgets.dart';
 part 'painters.dart';
+part 'login_page.dart';
 
 const _green = Color(0xFF087D0B);
 const _lightGreen = Color(0xFF4CAF27);
 const _ink = Color(0xFF101010);
 const _muted = Color(0xFF526157);
+const _previewActionDelay = Duration(milliseconds: 700);
 
 const _weekdays = <String>[
   'Monday',
@@ -117,13 +119,106 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const RideHomePage(),
+      home: const _AppStartupGate(),
+    );
+  }
+}
+
+class _AppStartupGate extends StatefulWidget {
+  const _AppStartupGate();
+
+  @override
+  State<_AppStartupGate> createState() => _AppStartupGateState();
+}
+
+class _AppStartupGateState extends State<_AppStartupGate> {
+  bool _isReady = false;
+  bool _hasEnteredPreview = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(_previewActionDelay, () {
+      if (mounted) setState(() => _isReady = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isReady && _hasEnteredPreview) {
+      return RideHomePage(
+        onLogout: () => setState(() => _hasEnteredPreview = false),
+      );
+    }
+    if (_isReady) {
+      return _LoginPage(
+        onContinue: () => setState(() => _hasEnteredPreview = true),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFEDF5EF),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFFEAF4EC), Color(0xFFF8FBF8)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 76,
+                  height: 76,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFE3F1E4),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.directions_bus_rounded,
+                    color: _green,
+                    size: 38,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Getting your ride ready',
+                  style: TextStyle(
+                    color: _ink,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Preview mode · server sync is not configured',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: _muted, fontSize: 13),
+                ),
+                const SizedBox(height: 24),
+                const SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(strokeWidth: 3),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
 class RideHomePage extends StatefulWidget {
-  const RideHomePage({super.key});
+  const RideHomePage({super.key, required this.onLogout});
+
+  final VoidCallback onLogout;
 
   @override
   State<RideHomePage> createState() => _RideHomePageState();
@@ -141,6 +236,11 @@ class _RideHomePageState extends State<RideHomePage> {
   String _email = '';
   Uint8List? _profilePhoto;
   int _selectedTabIndex = 0;
+  bool _isUpdatingRide = false;
+  bool _isPaying = false;
+  bool _isProfileSettingsOpen = false;
+  bool _isProfileSettingsMounted = false;
+  int _profileEditSession = 0;
 
   bool get _isProfileComplete =>
       _fullName.trim().split(RegExp(r'\s+')).length >= 2 &&
@@ -164,22 +264,20 @@ class _RideHomePageState extends State<RideHomePage> {
     return name.isEmpty ? 'there' : name.split(RegExp(r'\s+')).first;
   }
 
-  Future<void> _editProfile() async {
-    final profile = await Navigator.of(context).push<_ProfileData>(
-      MaterialPageRoute<_ProfileData>(
-        builder: (context) => _EditProfilePage(
-          fullName: _fullName,
-          address: _address,
-          phoneNumber: _phoneNumber,
-          email: _email,
-          photo: _profilePhoto,
-        ),
-      ),
-    );
-    if (profile == null) return;
+  void _editProfile() {
+    if (_isProfileSettingsOpen) return;
+    setState(() {
+      _isProfileSettingsOpen = true;
+      _isProfileSettingsMounted = true;
+      _profileEditSession++;
+    });
+  }
+
+  void _saveProfile(_ProfileData profile) {
     setState(() {
       _fullName = profile.fullName;
       _address = profile.address;
+      _isProfileSettingsOpen = false;
       if (profile.address.isNotEmpty) {
         if (_originType == 'Home') {
           _origin = profile.address;
@@ -191,6 +289,12 @@ class _RideHomePageState extends State<RideHomePage> {
       _email = profile.email;
       _profilePhoto = profile.photo;
     });
+    _showMessage('Profile updated in preview; not synced to a server.');
+  }
+
+  void _closeProfileSettings() {
+    if (!_isProfileSettingsOpen) return;
+    setState(() => _isProfileSettingsOpen = false);
   }
 
   Future<void> _editRoute() async {
@@ -219,7 +323,31 @@ class _RideHomePageState extends State<RideHomePage> {
           _address = _destination;
         }
       });
+      _showMessage('Route updated in preview; not synced to a server.');
     }
+  }
+
+  Future<void> _updateRideResponse(String status) async {
+    if (_isUpdatingRide) return;
+    setState(() => _isUpdatingRide = true);
+    await Future<void>.delayed(_previewActionDelay);
+    if (!mounted) return;
+
+    setState(() {
+      _rideStatus = status;
+      _isUpdatingRide = false;
+    });
+    _showMessage('Ride response updated in preview; not sent to a driver.');
+  }
+
+  Future<void> _previewPayment() async {
+    if (_isPaying) return;
+    setState(() => _isPaying = true);
+    await Future<void>.delayed(_previewActionDelay);
+    if (!mounted) return;
+
+    setState(() => _isPaying = false);
+    _showMessage('Payment preview only; no payment or server sync was made.');
   }
 
   void _showMessage(String message) {
@@ -230,6 +358,64 @@ class _RideHomePageState extends State<RideHomePage> {
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isProfileSettingsMounted,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _closeProfileSettings();
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xFFEDF5EF),
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final screenWidth = constraints.maxWidth;
+            return ClipRect(
+              child: Stack(
+                children: [
+                  if (_isProfileSettingsMounted)
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 420),
+                      curve: Curves.easeInOutCubic,
+                      top: 0,
+                      bottom: 0,
+                      left: _isProfileSettingsOpen ? 0 : -screenWidth,
+                      width: screenWidth,
+                      onEnd: () {
+                        if (!_isProfileSettingsOpen &&
+                            _isProfileSettingsMounted) {
+                          setState(() => _isProfileSettingsMounted = false);
+                        }
+                      },
+                      child: _EditProfilePage(
+                        key: ValueKey(_profileEditSession),
+                        fullName: _fullName,
+                        address: _address,
+                        phoneNumber: _phoneNumber,
+                        email: _email,
+                        photo: _profilePhoto,
+                        onSave: _saveProfile,
+                        onCancel: _closeProfileSettings,
+                        onLogout: widget.onLogout,
+                      ),
+                    ),
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeInOutCubic,
+                    top: 0,
+                    bottom: 0,
+                    left: _isProfileSettingsOpen ? screenWidth : 0,
+                    width: screenWidth,
+                    child: _buildHomeScreen(),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHomeScreen() {
     return Scaffold(
       backgroundColor: const Color(0xFFEDF5EF),
       body: Container(
@@ -241,49 +427,36 @@ class _RideHomePageState extends State<RideHomePage> {
           ),
         ),
         child: SafeArea(
-          child: IndexedStack(
-            index: _selectedTabIndex,
+          child: Column(
             children: [
-              _buildRideTab(),
-              _WeeklySchedulePage(
-                origin: _origin,
-                destination: _destination,
-                originType: _originType,
-                destinationType: _destinationType,
-                rideStatus: _rideStatus,
-                onOpenRide: () => setState(() => _selectedTabIndex = 0),
-              ),
-              _FareBalancePage(
-                onPay: () =>
-                    _showMessage('Payment setup is not connected yet.'),
+              const _PreviewModeBanner(),
+              Expanded(
+                child: IndexedStack(
+                  index: _selectedTabIndex,
+                  children: [
+                    _buildRideTab(),
+                    _WeeklySchedulePage(
+                      origin: _origin,
+                      destination: _destination,
+                      originType: _originType,
+                      destinationType: _destinationType,
+                      rideStatus: _rideStatus,
+                      onOpenRide: () => setState(() => _selectedTabIndex = 0),
+                    ),
+                    _FareBalancePage(
+                      isPaying: _isPaying,
+                      onPay: _previewPayment,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: _MorphingNavigationPill(
         selectedIndex: _selectedTabIndex,
-        onDestinationSelected: (index) =>
-            setState(() => _selectedTabIndex = index),
-        backgroundColor: const Color(0xFFF8FBF8),
-        indicatorColor: const Color(0xFFDDEEDF),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.directions_bus_outlined),
-            selectedIcon: Icon(Icons.directions_bus_rounded),
-            label: 'Ride',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_view_week_outlined),
-            selectedIcon: Icon(Icons.calendar_view_week_rounded),
-            label: 'Schedule',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-            label: 'Fare',
-          ),
-        ],
+        onSelected: (index) => setState(() => _selectedTabIndex = index),
       ),
     );
   }
@@ -300,14 +473,16 @@ class _RideHomePageState extends State<RideHomePage> {
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
             child: Column(
               children: [
-                _ProfileCard(
-                  fullName: _fullName,
-                  photo: _profilePhoto,
-                  isComplete: _isProfileComplete,
-                  missingDetails: _missingProfileDetails,
-                  onPressed: _editProfile,
-                ),
-                const SizedBox(height: 16),
+                if (!_isProfileComplete) ...[
+                  _ProfileCard(
+                    fullName: _fullName,
+                    photo: _profilePhoto,
+                    isComplete: false,
+                    missingDetails: _missingProfileDetails,
+                    onPressed: _editProfile,
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 _RouteCard(
                   origin: _origin,
                   destination: _destination,
@@ -318,14 +493,9 @@ class _RideHomePageState extends State<RideHomePage> {
                 const SizedBox(height: 16),
                 _ConfirmRideCard(
                   rideStatus: _rideStatus,
-                  onSkip: () {
-                    setState(() => _rideStatus = 'Ride Skipped');
-                    _showMessage('This ride has been skipped.');
-                  },
-                  onConfirm: () {
-                    setState(() => _rideStatus = 'Pickup Confirmed');
-                    _showMessage('Pickup confirmed. Your driver is ready.');
-                  },
+                  isUpdating: _isUpdatingRide,
+                  onSkip: () => _updateRideResponse('Ride Skipped'),
+                  onConfirm: () => _updateRideResponse('Pickup Confirmed'),
                   onEditResponse: () {
                     setState(() => _rideStatus = 'Awaiting confirmation');
                   },

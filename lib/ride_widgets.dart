@@ -127,6 +127,7 @@ class _RouteEditorDialogState extends State<_RouteEditorDialog> {
   );
   late String _originType = widget.originType;
   late String _destinationType = widget.destinationType;
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -135,8 +136,12 @@ class _RouteEditorDialogState extends State<_RouteEditorDialog> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
     FocusScope.of(context).unfocus();
+    await Future<void>.delayed(_previewActionDelay);
+    if (!mounted) return;
     Navigator.pop(context, [
       _originController.text.trim(),
       _originType,
@@ -205,10 +210,18 @@ class _RouteEditorDialogState extends State<_RouteEditorDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(onPressed: _save, child: const Text('Save')),
+        FilledButton(
+          onPressed: _isSaving ? null : _save,
+          child: _isSaving
+              ? const _LoadingLabel(
+                  label: 'Saving preview…',
+                  indicatorColor: Colors.white,
+                )
+              : const Text('Save'),
+        ),
       ],
     );
   }
@@ -412,12 +425,14 @@ class _ArrivalWidget extends StatelessWidget {
 class _ConfirmRideCard extends StatelessWidget {
   const _ConfirmRideCard({
     required this.rideStatus,
+    required this.isUpdating,
     required this.onSkip,
     required this.onConfirm,
     required this.onEditResponse,
   });
 
   final String rideStatus;
+  final bool isUpdating;
   final VoidCallback onSkip;
   final VoidCallback onConfirm;
   final VoidCallback onEditResponse;
@@ -439,19 +454,24 @@ class _ConfirmRideCard extends StatelessWidget {
             style: TextStyle(color: _muted, fontSize: 13),
           ),
           const SizedBox(height: 14),
-          if (rideStatus == 'Awaiting confirmation') ...[
+          if (isUpdating) ...[
+            const _LoadingLabel(label: 'Updating ride preview…'),
+            const SizedBox(height: 14),
+          ] else if (rideStatus == 'Awaiting confirmation') ...[
             _RideActions(onSkip: onSkip, onConfirm: onConfirm),
             const SizedBox(height: 14),
           ],
           Semantics(
-            button: rideStatus != 'Awaiting confirmation',
-            hint: rideStatus == 'Awaiting confirmation'
+            button: !isUpdating && rideStatus != 'Awaiting confirmation',
+            hint: isUpdating
+                ? 'Updating ride response'
+                : rideStatus == 'Awaiting confirmation'
                 ? null
                 : 'Tap to change your ride response',
             child: GestureDetector(
               key: const ValueKey('ride-confirmation-status'),
               behavior: HitTestBehavior.opaque,
-              onTap: rideStatus == 'Awaiting confirmation'
+              onTap: isUpdating || rideStatus == 'Awaiting confirmation'
                   ? null
                   : onEditResponse,
               child: _DriverStatus(rideStatus: rideStatus),
