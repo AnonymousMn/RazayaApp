@@ -18,11 +18,15 @@ class _ProfileData {
 
 class _EditProfilePage extends StatefulWidget {
   const _EditProfilePage({
+    super.key,
     required this.fullName,
     required this.address,
     required this.phoneNumber,
     required this.email,
     required this.photo,
+    required this.onSave,
+    required this.onCancel,
+    required this.onLogout,
   });
 
   final String fullName;
@@ -30,6 +34,9 @@ class _EditProfilePage extends StatefulWidget {
   final String phoneNumber;
   final String email;
   final Uint8List? photo;
+  final ValueChanged<_ProfileData> onSave;
+  final VoidCallback onCancel;
+  final VoidCallback onLogout;
 
   @override
   State<_EditProfilePage> createState() => _EditProfilePageState();
@@ -44,6 +51,7 @@ class _EditProfilePageState extends State<_EditProfilePage> {
   late final _emailController = TextEditingController(text: widget.email);
   Uint8List? _photo;
   String? _validationMessage;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -65,7 +73,8 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     if (photo != null && mounted) setState(() => _photo = photo);
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_isSaving) return;
     final fullName = _fullNameController.text.trim();
     final nameParts = fullName.split(RegExp(r'\s+'));
     if (fullName.isEmpty || nameParts.length < 2) {
@@ -91,7 +100,12 @@ class _EditProfilePageState extends State<_EditProfilePage> {
       return;
     }
 
-    Navigator.of(context).pop(
+    setState(() => _isSaving = true);
+    FocusScope.of(context).unfocus();
+    await Future<void>.delayed(_previewActionDelay);
+    if (!mounted) return;
+
+    widget.onSave(
       _ProfileData(
         fullName: fullName,
         address: address,
@@ -102,16 +116,55 @@ class _EditProfilePageState extends State<_EditProfilePage> {
     );
   }
 
+  Future<void> _confirmLogout() async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text(
+          'Return to the sign-in preview? No server session is connected.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+    if (shouldLogout == true && mounted) widget.onLogout();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFEDF5EF),
       appBar: AppBar(
-        title: const Text('Edit profile'),
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: 'Close profile settings',
+          onPressed: _isSaving ? null : widget.onCancel,
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
+        title: const Text('Profile settings'),
         backgroundColor: const Color(0xFFEAF4EC),
         surfaceTintColor: Colors.transparent,
         actions: [
-          TextButton(onPressed: _save, child: const Text('Save')),
+          IconButton(
+            tooltip: 'Log out',
+            onPressed: _isSaving ? null : _confirmLogout,
+            icon: const Icon(Icons.logout_rounded),
+          ),
+          TextButton(
+            onPressed: _isSaving ? null : _save,
+            child: _isSaving
+                ? const _LoadingLabel(label: 'Saving…')
+                : const Text('Save'),
+          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -262,9 +315,18 @@ class _EditProfilePageState extends State<_EditProfilePage> {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: _save,
-                    icon: const Icon(Icons.check),
-                    label: const Text('Save profile'),
+                    onPressed: _isSaving ? null : _save,
+                    icon: _isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check),
+                    label: Text(_isSaving ? 'Saving preview…' : 'Save profile'),
                     style: FilledButton.styleFrom(
                       backgroundColor: _green,
                       padding: const EdgeInsets.symmetric(vertical: 14),

@@ -133,8 +133,9 @@ class _WeeklySchedulePage extends StatelessWidget {
 }
 
 class _FareBalancePage extends StatelessWidget {
-  const _FareBalancePage({required this.onPay});
+  const _FareBalancePage({required this.isPaying, required this.onPay});
 
+  final bool isPaying;
   final VoidCallback onPay;
 
   @override
@@ -203,9 +204,18 @@ class _FareBalancePage extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         FilledButton.icon(
-          onPressed: onPay,
-          icon: const Icon(Icons.payments_outlined),
-          label: const Text('Pay balance'),
+          onPressed: isPaying ? null : onPay,
+          icon: isPaying
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.payments_outlined),
+          label: Text(isPaying ? 'Preparing preview…' : 'Pay balance'),
           style: FilledButton.styleFrom(
             foregroundColor: Colors.white,
             backgroundColor: _green,
