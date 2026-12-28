@@ -4,9 +4,42 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myskoller_driver/driver_utils.dart';
 import 'package:myskoller_driver/main.dart';
 import 'package:myskoller_driver/operations.dart';
+import 'package:myskoller_driver/pages/connection_dialog.dart';
 import 'package:myskoller_driver/passenger_mini_map.dart';
 
 void main() {
+  testWidgets('sign-in dialog offers Google and Apple placeholders', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => const ConnectionDialog(),
+              ),
+              child: const Text('Open sign-in'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open sign-in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with Apple'), findsOneWidget);
+
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Google sign-in is not configured'),
+      findsOneWidget,
+    );
+  });
+
   test('trip lifecycle enforces transitions and retains history', () async {
     final ops = DemoOperations();
     var state = await ops.act('start', {});
