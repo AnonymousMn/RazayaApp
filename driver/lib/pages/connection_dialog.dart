@@ -15,6 +15,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
   final email = TextEditingController();
   final password = TextEditingController();
   String? error;
+  String? providerNotice;
   bool busy = false;
 
   @override
@@ -39,6 +40,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
     setState(() {
       busy = true;
       error = null;
+      providerNotice = null;
     });
     try {
       final result = await ApiOperations(base, '').request('/login', {
@@ -60,7 +62,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Connect to server'),
+    title: const Text('Sign in'),
     content: SizedBox(
       width: 400,
       child: SingleChildScrollView(
@@ -83,6 +85,43 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
               obscureText: true,
               decoration: const InputDecoration(labelText: 'Password'),
             ),
+            const SizedBox(height: 16),
+            const Row(
+              children: [
+                Expanded(child: Divider()),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Text('OR'),
+                ),
+                Expanded(child: Divider()),
+              ],
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => setState(
+                () => providerNotice = 'Google sign-in is not configured yet. Use email and password for now.',
+              ),
+              icon: const Icon(Icons.account_circle_outlined),
+              label: const Text('Continue with Google'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => setState(
+                () => providerNotice = 'Apple ID sign-in is not configured yet. Use email and password for now.',
+              ),
+              icon: const Icon(Icons.phone_iphone_outlined),
+              label: const Text('Continue with Apple'),
+            ),
+            if (providerNotice != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  providerNotice!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             if (error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

@@ -39,7 +39,7 @@ python server/server.py add-driver driver@example.com "Thami Mokoena" "Soshanguv
 python server/server.py serve
 ```
 
-The first command prompts for a password. In the app, select **Connect**, enter the server URL and driver credentials, and sign in. For an Android emulator, use `http://10.0.2.2:8080`. For desktop, use `http://localhost:8080`. A physical device needs the host's reachable LAN address and the server started with an appropriate `--host` binding. Android release builds require HTTPS. Flutter web also requires `MYSKOLLER_WEB_ORIGIN` set to the exact origin serving the app.
+The first command prompts for a password. In the app, select **Connect**, enter the server URL and driver credentials, and sign in. Google and Apple sign-in are shown as options but are not configured; use email and password. For an Android emulator, use `http://10.0.2.2:8080`. For desktop, use `http://localhost:8080`. A physical device needs the host's reachable LAN address and the server started with an appropriate `--host` binding. Android release builds require HTTPS. Flutter web also requires `MYSKOLLER_WEB_ORIGIN` set to the exact origin serving the app.
 
 New registrations remain pending. The server operator can record confirmation and approval after obtaining the required consent.
 
