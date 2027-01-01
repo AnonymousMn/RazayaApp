@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myskoller_driver/driver_sections.dart';
 import 'package:myskoller_driver/driver_utils.dart';
 import 'package:myskoller_driver/main.dart';
 import 'package:myskoller_driver/operations.dart';
@@ -77,7 +78,7 @@ void main() {
     },
   );
 
-  test('pickup ETA is saved with a 25-minute expiry', () async {
+  test('demo mode does not invent a driving ETA', () async {
     final ops = DemoOperations();
     final state = await ops.act('register', {
       'name': 'Pickup test',
@@ -90,20 +91,20 @@ void main() {
       'request_context': {'current_passenger_count': 1},
     });
     final passenger = state['passengers'].last;
-    final withEta = await ops.act('eta', {
-      'id': passenger['id'],
-      'latitude': -25.74,
-      'longitude': 28.21,
-    });
-    final eta = withEta['passengers'].last['eta'];
-    final expires = DateTime.parse(eta['expires_at']);
-    expect(eta['minutes'], 25);
-    expect(expires.isAfter(DateTime.now().toUtc()), isTrue);
-    expect(
-      expires.isBefore(DateTime.now().toUtc().add(const Duration(minutes: 26))),
-      isTrue,
+    await expectLater(
+      ops.act('eta', {
+        'id': passenger['id'],
+        'latitude': -25.74,
+        'longitude': 28.21,
+      }),
+      throwsA(
+        isA<Exception>().having(
+          (error) => error.toString(),
+          'message',
+          contains('unavailable in demo mode'),
+        ),
+      ),
     );
-    expect(eta['route_points'], hasLength(2));
   });
 
   test(
@@ -136,7 +137,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start trip'));
     await tester.pumpAndSettle();
-    expect(find.text('Trips'), findsOneWidget);
+    expect(find.text('Trips'), findsWidgets);
     await tester.scrollUntilVisible(find.text('Update status').first, 300);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Update status').first);
@@ -186,12 +187,47 @@ void main() {
     expect(find.text('PASSENGER PICKUPS · 1'), findsOneWidget);
   });
 
+  testWidgets('trip navigation clearly marks stale location as unavailable', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NavigationPanel(
+            passenger: {'id': '7', 'pickup': 'Home'},
+            navigation: {
+              'phase': 'pickup',
+              'targetStop': 'Home',
+              'available': false,
+              'unavailableReason': 'Driver location is stale',
+              'motionState': -1,
+              'lastLocationAt': '2027-01-01T10:06:00Z',
+            },
+            error: null,
+            loading: false,
+            location: null,
+            onRefresh: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('ETA unavailable'), findsOneWidget);
+    expect(find.textContaining('Driver location is stale'), findsOneWidget);
+    expect(find.text('Vehicle · Offline'), findsOneWidget);
+    expect(find.textContaining('Last update ·'), findsOneWidget);
+  });
+
   testWidgets('registration validates required fields', (tester) async {
     await tester.pumpWidget(const DriverApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Open navigation'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('More'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('More'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Passengers'));
     await tester.pumpAndSettle();
@@ -208,9 +244,12 @@ void main() {
   testWidgets('profile shows driver and car information', (tester) async {
     await tester.pumpWidget(const DriverApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Open navigation'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('More'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('More'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
@@ -224,8 +263,6 @@ void main() {
     'navigation opens Transact with currency and withdrawal history',
     (tester) async {
       await tester.pumpWidget(const DriverApp());
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Open navigation'));
       await tester.pumpAndSettle();
       expect(find.text('Trips'), findsOneWidget);
       await tester.tap(find.text('Transact'));

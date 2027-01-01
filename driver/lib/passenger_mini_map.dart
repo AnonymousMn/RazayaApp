@@ -1,12 +1,8 @@
-import 'dart:async';
-import 'dart:math' as math;
-
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
+import 'osm_map.dart';
 import 'operations.dart';
 
 const _defaultMapCenter = LatLng(-25.55, 28.12);
@@ -26,8 +22,6 @@ class PassengerMiniMap extends StatefulWidget {
 }
 
 class _PassengerMiniMapState extends State<PassengerMiniMap> {
-  GoogleMapController? controller;
-
   List<_PassengerStop> get stops => widget.passengers
       .where((passenger) => passenger['account'] == 'Active')
       .map(_passengerStop)
@@ -58,74 +52,9 @@ class _PassengerMiniMapState extends State<PassengerMiniMap> {
       : double.tryParse(value?.toString() ?? '');
 
   @override
-  void didUpdateWidget(covariant PassengerMiniMap oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.passengers != widget.passengers) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_fitMap());
-      });
-    }
-  }
-
-  Future<void> _fitMap() async {
-    final map = controller;
-    final points = stops.map((stop) => stop.position).toList();
-    if (map == null || points.isEmpty) return;
-
-    final south = points
-        .map((point) => point.latitude)
-        .reduce((a, b) => math.min(a, b).toDouble());
-    final north = points
-        .map((point) => point.latitude)
-        .reduce((a, b) => math.max(a, b).toDouble());
-    final west = points
-        .map((point) => point.longitude)
-        .reduce((a, b) => math.min(a, b).toDouble());
-    final east = points
-        .map((point) => point.longitude)
-        .reduce((a, b) => math.max(a, b).toDouble());
-
-    if (points.length == 1 || north - south < 0.0001 || east - west < 0.0001) {
-      await map.animateCamera(
-        CameraUpdate.newLatLngZoom(
-          LatLng((north + south) / 2, (east + west) / 2),
-          14,
-        ),
-      );
-      return;
-    }
-
-    await map.animateCamera(
-      CameraUpdate.newLatLngBounds(
-        LatLngBounds(
-          southwest: LatLng(south, west),
-          northeast: LatLng(north, east),
-        ),
-        48,
-      ),
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
     final locations = stops;
-    final canShowMap =
-        kIsWeb ||
-        defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS;
-    final center = locations.isEmpty
-        ? _defaultMapCenter
-        : LatLng(
-            locations
-                    .map((stop) => stop.position.latitude)
-                    .reduce((a, b) => a + b) /
-                locations.length,
-            locations
-                    .map((stop) => stop.position.longitude)
-                    .reduce((a, b) => a + b) /
-                locations.length,
-          );
-
+    final points = locations.map((stop) => stop.position).toList();
     return Container(
       height: 224,
       decoration: BoxDecoration(
@@ -149,45 +78,24 @@ class _PassengerMiniMapState extends State<PassengerMiniMap> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (canShowMap)
-              GoogleMap(
-                initialCameraPosition: CameraPosition(target: center, zoom: 11),
-                onMapCreated: (value) {
-                  controller = value;
-                  unawaited(_fitMap());
-                },
-                markers: {
-                  for (final stop in locations)
-                    Marker(
-                      markerId: MarkerId(stop.id),
-                      position: stop.position,
-                      icon: BitmapDescriptor.defaultMarkerWithHue(
-                        BitmapDescriptor.hueAzure,
-                      ),
-                      infoWindow: InfoWindow(
-                        title: stop.name,
-                        snippet: stop.pickup,
+            OsmMap(
+              initialCenter: mapCenterFor(points, _defaultMapCenter),
+              initialZoom: mapZoomFor(points, fallback: 11),
+              markers: [
+                for (final stop in locations)
+                  OsmMapMarker(
+                    point: stop.position,
+                    child: Tooltip(
+                      message: '${stop.name} · ${stop.pickup}',
+                      child: const Icon(
+                        Icons.location_pin,
+                        color: Color(0xff2878c8),
+                        size: 38,
                       ),
                     ),
-                },
-                gestureRecognizers: {
-                  Factory<OneSequenceGestureRecognizer>(
-                    () => EagerGestureRecognizer(),
                   ),
-                },
-                zoomControlsEnabled: false,
-                myLocationButtonEnabled: false,
-                mapToolbarEnabled: false,
-              )
-            else
-              const ColoredBox(
-                color: Color(0xffe8eee8),
-                child: Center(
-                  child: Text(
-                    'Passenger map is available on Android, iOS and web.',
-                  ),
-                ),
-              ),
+              ],
+            ),
             Positioned(
               top: 12,
               left: 12,

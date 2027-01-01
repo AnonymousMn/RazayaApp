@@ -1,8 +1,9 @@
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
 import 'driver_utils.dart';
+import 'osm_map.dart';
 import 'operations.dart';
 import 'passenger_mini_map.dart';
 
@@ -186,6 +187,328 @@ class DriverDashboardSection extends StatelessWidget {
   }
 }
 
+class NavigationPanel extends StatelessWidget {
+  const NavigationPanel({
+    super.key,
+    required this.passenger,
+    required this.navigation,
+    required this.error,
+    required this.loading,
+    required this.location,
+    required this.onRefresh,
+  });
+
+  final Json? passenger;
+  final Json? navigation;
+  final String? error;
+  final bool loading;
+  final LatLng? location;
+  final VoidCallback onRefresh;
+
+  String _motionLabel(Object? value) => switch (value) {
+    1 => 'Moving',
+    0 => 'Stopped',
+    _ => 'Offline',
+  };
+
+  String _timeLabel(Object? value) {
+    final time = DateTime.tryParse(value?.toString() ?? '');
+    if (time == null) return 'No location update yet';
+    final local = time.toLocal();
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour < 12 ? 'AM' : 'PM';
+    return 'Last update · $hour:$minute $period';
+  }
+
+  String _etaLabel(Json value) {
+    final seconds = value['remainingSeconds'] as int? ?? 0;
+    final remaining = seconds < 60
+        ? 'Less than 1 min'
+        : () {
+            final minutes = (seconds / 60).ceil();
+            final hours = minutes ~/ 60;
+            final left = minutes % 60;
+            if (hours == 0) return '$minutes min';
+            return left == 0 ? '$hours hr' : '$hours hr $left min';
+          }();
+    final eta = DateTime.tryParse(value['etaAt']?.toString() ?? '');
+    if (eta == null) return remaining;
+    final local = eta.toLocal();
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour < 12 ? 'AM' : 'PM';
+    return '$remaining · ETA $hour:$minute $period';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = navigation;
+    final coordinates = value?['targetCoordinates'] as Map?;
+    final target = coordinates == null
+        ? null
+        : LatLng(
+            (coordinates['latitude'] as num).toDouble(),
+            (coordinates['longitude'] as num).toDouble(),
+          );
+    final canShowMap =
+        location != null && target != null && value?['motionState'] != -1;
+    final points = [
+      for (final point in (value?['routePoints'] as List? ?? []))
+        if (point is List && point.length == 2)
+          LatLng((point[0] as num).toDouble(), (point[1] as num).toDouble()),
+    ];
+    final available = value?['available'] == true;
+    final progress = (value?['progress'] as num?)?.toDouble();
+    final motion = value?['motionState'];
+
+    return GlassSurface(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.navigation_rounded, color: green),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Live trip navigation',
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh navigation',
+                onPressed: loading ? null : onRefresh,
+                icon: Icon(loading ? Icons.hourglass_top : Icons.refresh),
+              ),
+            ],
+          ),
+          if (canShowMap)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: SizedBox(
+                height: 190,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    OsmMap(
+                      initialCenter: mapCenterFor([
+                        location!,
+                        ...points,
+                        target,
+                      ], location!),
+                      initialZoom: mapZoomFor([
+                        location!,
+                        ...points,
+                        target,
+                      ], fallback: 13),
+                      markers: [
+                        OsmMapMarker(
+                          point: location!,
+                          child: const Icon(
+                            Icons.directions_bus,
+                            color: dark,
+                            size: 34,
+                          ),
+                        ),
+                        OsmMapMarker(
+                          point: target,
+                          child: const Icon(
+                            Icons.location_pin,
+                            color: Color(0xff2878c8),
+                            size: 42,
+                          ),
+                        ),
+                      ],
+                      routePoints: points,
+                    ),
+                    Positioned(
+                      left: 10,
+                      top: 10,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            points.length > 1
+                                ? 'LIVE LOCATION · ROUTE'
+                                : 'LIVE LOCATION · ROUTE UNAVAILABLE',
+                            style: const TextStyle(
+                              color: dark,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Container(
+              height: 112,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xfff4f0e5),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Text(
+                'Live map appears when your location and target stop are available.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: muted),
+              ),
+            ),
+          const SizedBox(height: 12),
+          if (passenger == null)
+            const Text(
+              'No passenger has an active navigation leg.',
+              style: TextStyle(color: muted),
+            )
+          else ...[
+            Text(
+              value?['phase'] == 'destination' ? 'Destination' : 'Next pickup',
+              style: const TextStyle(color: muted, fontSize: 12),
+            ),
+            Text(
+              value?['targetStop']?.toString() ??
+                  passenger!['pickup']?.toString() ??
+                  'Target stop unavailable',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              available ? _etaLabel(value!) : 'ETA unavailable',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: available ? green : muted,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (available && progress != null) ...[
+              const SizedBox(height: 6),
+              LinearProgressIndicator(
+                value: progress.clamp(0, 1).toDouble(),
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'Current leg · ${(progress * 100).round()}%',
+                style: const TextStyle(color: muted, fontSize: 11),
+              ),
+            ],
+            if (!available)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  value?['unavailableReason']?.toString() ??
+                      error ??
+                      (loading
+                          ? 'Loading the latest location and route data.'
+                          : 'Waiting for reliable location and routing data.'),
+                  style: const TextStyle(color: muted, fontSize: 12),
+                ),
+              ),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Refresh failed: $error',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                _NavigationTag(
+                  icon: Icons.directions_bus_outlined,
+                  text: 'Vehicle · ${_motionLabel(motion)}',
+                ),
+                _NavigationTag(
+                  icon: Icons.schedule_outlined,
+                  text: _timeLabel(value?['lastLocationAt']),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _NavigationTag extends StatelessWidget {
+  const _NavigationTag({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 15, color: muted),
+      const SizedBox(width: 4),
+      Text(text, style: const TextStyle(color: muted, fontSize: 11)),
+    ],
+  );
+}
+
+class _PassengerNavigationDetails extends StatelessWidget {
+  const _PassengerNavigationDetails({
+    required this.navigation,
+    required this.error,
+  });
+  final Json? navigation;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = navigation;
+    final available = value?['available'] == true;
+    final seconds = value?['remainingSeconds'] as int?;
+    final progress = (value?['progress'] as num?)?.toDouble();
+    final phase = value?['phase'] == 'destination' ? 'Destination' : 'Pickup';
+    final eta = seconds == null
+        ? 'ETA unavailable'
+        : seconds < 60
+        ? '<1 min'
+        : '${(seconds / 60).ceil()} min';
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$phase target · ${value?['targetStop'] ?? 'Waiting for navigation data'}',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          Text(
+            available
+                ? '$eta · ${progress == null ? 0 : (progress * 100).round()}% leg progress'
+                : value?['unavailableReason']?.toString() ??
+                      error ??
+                      'ETA unavailable until location and route data are ready',
+            style: const TextStyle(color: muted, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class TripsSection extends StatelessWidget {
   const TripsSection({
     super.key,
@@ -203,6 +526,10 @@ class TripsSection extends StatelessWidget {
     required this.onUpdateStatus,
     required this.onSetPickup,
     required this.onNavigate,
+    required this.navigation,
+    required this.navigationErrors,
+    required this.refreshingNavigation,
+    required this.onRefreshNavigation,
   });
 
   final String route;
@@ -219,6 +546,10 @@ class TripsSection extends StatelessWidget {
   final ValueChanged<Json> onUpdateStatus;
   final ValueChanged<Json> onSetPickup;
   final ValueChanged<Json> onNavigate;
+  final Map<String, Json> navigation;
+  final Map<String, String> navigationErrors;
+  final bool refreshingNavigation;
+  final VoidCallback onRefreshNavigation;
 
   @override
   Widget build(BuildContext context) {
@@ -226,11 +557,29 @@ class TripsSection extends StatelessWidget {
     final assigned = passengers
         .where((p) => statuses.containsKey(p['id'].toString()))
         .toList();
+    final orderedAssigned = sortPassengersByProximity(assigned, location);
+    final currentPassenger = orderedAssigned.where((passenger) {
+      return !terminalStatuses.contains(statuses[passenger['id'].toString()]);
+    }).firstOrNull;
+    final currentPassengerId = currentPassenger?['id'].toString();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SectionHeading(title: 'Trips', subtitle: route),
         if (trip != null) ...[
+          NavigationPanel(
+            passenger: currentPassenger,
+            navigation: currentPassengerId == null
+                ? null
+                : navigation[currentPassengerId],
+            error: currentPassengerId == null
+                ? null
+                : navigationErrors[currentPassengerId] ?? locationError,
+            loading: refreshingNavigation,
+            location: location,
+            onRefresh: onRefreshNavigation,
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -255,7 +604,7 @@ class TripsSection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                'Could not get your location: $locationError. '
+                'Could not refresh driver location: $locationError. '
                 'Showing pickups in their original order.',
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
@@ -276,7 +625,7 @@ class TripsSection extends StatelessWidget {
             label: const Text('Start trip'),
           )
         else ...[
-          for (final passenger in sortPassengersByProximity(assigned, location))
+          for (final passenger in orderedAssigned)
             PassengerCard(
               passenger: passenger,
               status: statuses[passenger['id'].toString()].toString(),
@@ -287,6 +636,8 @@ class TripsSection extends StatelessWidget {
               onUpdateStatus: () => onUpdateStatus(passenger),
               onSetPickup: () => onSetPickup(passenger),
               onNavigate: () => onNavigate(passenger),
+              navigation: navigation[passenger['id'].toString()],
+              navigationError: navigationErrors[passenger['id'].toString()],
             ),
           const SizedBox(height: 12),
           FilledButton.icon(
@@ -367,6 +718,8 @@ class PassengerCard extends StatelessWidget {
     this.onUpdateStatus,
     this.onSetPickup,
     this.onNavigate,
+    this.navigation,
+    this.navigationError,
   });
 
   final Json passenger;
@@ -376,6 +729,8 @@ class PassengerCard extends StatelessWidget {
   final VoidCallback? onUpdateStatus;
   final VoidCallback? onSetPickup;
   final VoidCallback? onNavigate;
+  final Json? navigation;
+  final String? navigationError;
 
   @override
   Widget build(BuildContext context) {
@@ -432,6 +787,11 @@ class PassengerCard extends StatelessWidget {
             icon: Icons.school_outlined,
             text: 'Destination · ${passenger['destination']}',
           ),
+          if (editable && (navigation != null || navigationError != null))
+            _PassengerNavigationDetails(
+              navigation: navigation,
+              error: navigationError,
+            ),
           if (status == 'Pending' && passenger['request_context'] is Map)
             _RequestSummary(passenger['request_context'] as Map),
           if (editable || status == 'Active')
