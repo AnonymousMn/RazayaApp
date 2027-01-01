@@ -1,0 +1,9 @@
+.dart_tool/
+build/
+.flutter-plugins*
+**/local.properties
+**/.gradle/
+**/.kotlin/
+**/ephemeral/
+server/*.sqlite3*
+server/__pycache__/
