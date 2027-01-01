@@ -1,9 +1,14 @@
 part of 'main.dart';
 
 class _WelcomeHeader extends StatelessWidget {
-  const _WelcomeHeader({required this.firstName, required this.onProfile});
+  const _WelcomeHeader({
+    required this.firstName,
+    required this.greeting,
+    required this.onProfile,
+  });
 
   final String firstName;
+  final String greeting;
   final VoidCallback? onProfile;
 
   @override
@@ -39,8 +44,8 @@ class _WelcomeHeader extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Good Morning,',
+                  Text(
+                    greeting,
                     style: TextStyle(
                       color: _ink,
                       fontSize: 18,

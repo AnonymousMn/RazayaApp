@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'open_street_map.dart';
 
 part 'schedule_pages.dart';
 part 'home_widgets.dart';
@@ -82,7 +86,9 @@ Future<Uint8List?> _pickProfilePhoto(BuildContext context) async {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.geocodingService});
+
+  final OpenStreetMapGeocodingService? geocodingService;
 
   @override
   Widget build(BuildContext context) {
@@ -119,13 +125,15 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const _AppStartupGate(),
+      home: _AppStartupGate(geocodingService: geocodingService),
     );
   }
 }
 
 class _AppStartupGate extends StatefulWidget {
-  const _AppStartupGate();
+  const _AppStartupGate({this.geocodingService});
+
+  final OpenStreetMapGeocodingService? geocodingService;
 
   @override
   State<_AppStartupGate> createState() => _AppStartupGateState();
@@ -148,6 +156,7 @@ class _AppStartupGateState extends State<_AppStartupGate> {
     if (_isReady && _hasEnteredPreview) {
       return RideHomePage(
         onLogout: () => setState(() => _hasEnteredPreview = false),
+        geocodingService: widget.geocodingService,
       );
     }
     if (_isReady) {
@@ -200,12 +209,8 @@ class _AppStartupGateState extends State<_AppStartupGate> {
                   textAlign: TextAlign.center,
                   style: TextStyle(color: _muted, fontSize: 13),
                 ),
-                const SizedBox(height: 24),
-                const SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: CircularProgressIndicator(strokeWidth: 3),
-                ),
+                const SizedBox(height: 20),
+                const _StartupSkeleton(key: ValueKey('startup-skeleton')),
               ],
             ),
           ),
@@ -216,9 +221,14 @@ class _AppStartupGateState extends State<_AppStartupGate> {
 }
 
 class RideHomePage extends StatefulWidget {
-  const RideHomePage({super.key, required this.onLogout});
+  const RideHomePage({
+    super.key,
+    required this.onLogout,
+    this.geocodingService,
+  });
 
   final VoidCallback onLogout;
+  final OpenStreetMapGeocodingService? geocodingService;
 
   @override
   State<RideHomePage> createState() => _RideHomePageState();
@@ -227,10 +237,12 @@ class RideHomePage extends StatefulWidget {
 class _RideHomePageState extends State<RideHomePage> {
   String _origin = 'Soshanguve';
   String _destination = 'Pretoria Boys';
+  OpenStreetMapPlace? _originLocation;
+  OpenStreetMapPlace? _destinationLocation;
   String _originType = 'Home';
   String _destinationType = 'School';
   String _rideStatus = 'Awaiting confirmation';
-  String _fullName = 'Thami';
+  String _fullName = 'Guest';
   String _address = '';
   String _phoneNumber = '';
   String _email = '';
@@ -241,6 +253,14 @@ class _RideHomePageState extends State<RideHomePage> {
   bool _isProfileSettingsOpen = false;
   bool _isProfileSettingsMounted = false;
   int _profileEditSession = 0;
+  late final _geocodingService =
+      widget.geocodingService ?? OpenStreetMapGeocodingService();
+
+  @override
+  void dispose() {
+    if (widget.geocodingService == null) _geocodingService.dispose();
+    super.dispose();
+  }
 
   bool get _isProfileComplete =>
       _fullName.trim().split(RegExp(r'\s+')).length >= 2 &&
@@ -261,7 +281,15 @@ class _RideHomePageState extends State<RideHomePage> {
 
   String get _firstName {
     final name = _fullName.trim();
-    return name.isEmpty ? 'there' : name.split(RegExp(r'\s+')).first;
+    return name.isEmpty ? 'Guest' : name.split(RegExp(r'\s+')).first;
+  }
+
+  String get _greeting {
+    final hour = DateTime.now().hour;
+    if (hour >= 5 && hour < 12) return 'Good Morning,';
+    if (hour >= 12 && hour < 17) return 'Good Afternoon,';
+    if (hour >= 17 && hour < 21) return 'Good Evening,';
+    return 'Good Night,';
   }
 
   void _editProfile() {
@@ -280,8 +308,10 @@ class _RideHomePageState extends State<RideHomePage> {
       _isProfileSettingsOpen = false;
       if (profile.address.isNotEmpty) {
         if (_originType == 'Home') {
+          if (_origin != profile.address) _originLocation = null;
           _origin = profile.address;
         } else if (_destinationType == 'Home') {
+          if (_destination != profile.address) _destinationLocation = null;
           _destination = profile.address;
         }
       }
@@ -298,25 +328,29 @@ class _RideHomePageState extends State<RideHomePage> {
   }
 
   Future<void> _editRoute() async {
-    final updatedRoute = await showDialog<List<String>>(
+    final updatedRoute = await showDialog<_RouteSelection>(
       context: context,
       builder: (context) => _RouteEditorDialog(
         origin: _origin,
         destination: _destination,
         originType: _originType,
         destinationType: _destinationType,
+        originLocation: _originLocation,
+        destinationLocation: _destinationLocation,
+        geocodingService: _geocodingService,
       ),
     );
 
     if (updatedRoute != null &&
-        updatedRoute.length == 4 &&
-        updatedRoute[0].isNotEmpty &&
-        updatedRoute[2].isNotEmpty) {
+        updatedRoute.origin.isNotEmpty &&
+        updatedRoute.destination.isNotEmpty) {
       setState(() {
-        _origin = updatedRoute[0];
-        _originType = updatedRoute[1];
-        _destination = updatedRoute[2];
-        _destinationType = updatedRoute[3];
+        _origin = updatedRoute.origin;
+        _originType = updatedRoute.originType;
+        _destination = updatedRoute.destination;
+        _destinationType = updatedRoute.destinationType;
+        _originLocation = updatedRoute.originLocation;
+        _destinationLocation = updatedRoute.destinationLocation;
         if (_originType == 'Home') {
           _address = _origin;
         } else if (_destinationType == 'Home') {
@@ -462,75 +496,96 @@ class _RideHomePageState extends State<RideHomePage> {
   }
 
   Widget _buildRideTab() {
-    return SingleChildScrollView(
-      child: Column(
-        children: [
-          _WelcomeHeader(
-            firstName: _firstName,
-            onProfile: _isProfileComplete ? _editProfile : null,
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-            child: Column(
-              children: [
-                if (!_isProfileComplete) ...[
-                  _ProfileCard(
-                    fullName: _fullName,
-                    photo: _profilePhoto,
-                    isComplete: false,
-                    missingDetails: _missingProfileDetails,
-                    onPressed: _editProfile,
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                _RouteCard(
-                  origin: _origin,
-                  destination: _destination,
-                  originType: _originType,
-                  destinationType: _destinationType,
-                  onEdit: _editRoute,
-                ),
-                const SizedBox(height: 16),
-                _ConfirmRideCard(
-                  rideStatus: _rideStatus,
-                  isUpdating: _isUpdatingRide,
-                  onSkip: () => _updateRideResponse('Ride Skipped'),
-                  onConfirm: () => _updateRideResponse('Pickup Confirmed'),
-                  onEditResponse: () {
-                    setState(() => _rideStatus = 'Awaiting confirmation');
-                  },
-                ),
-                const SizedBox(height: 16),
-                _ArrivalWidget(origin: _origin, destination: _destination),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ContactButton(
-                        icon: Icons.call_outlined,
-                        label: 'Call driver',
-                        onPressed: () =>
-                            _showMessage('Calling David Makhubela…'),
+    return _ScrollMotionView(
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        child: Column(
+          children: [
+            _WelcomeHeader(
+              firstName: _firstName,
+              greeting: _greeting,
+              onProfile: _isProfileComplete ? _editProfile : null,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+              child: Column(
+                children: [
+                  if (!_isProfileComplete) ...[
+                    _ScrollSquashCard(
+                      child: _ProfileCard(
+                        fullName: _fullName,
+                        photo: _profilePhoto,
+                        isComplete: false,
+                        missingDetails: _missingProfileDetails,
+                        onPressed: _editProfile,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _ContactButton(
-                        icon: Icons.chat_bubble_outline,
-                        label: 'Message Driver',
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (context) => const DriverMessagingPage(),
+                    const SizedBox(height: 16),
+                  ],
+                  _ScrollSquashCard(
+                    animationKey: const ValueKey('route-card-squash'),
+                    child: _RouteCard(
+                      origin: _origin,
+                      destination: _destination,
+                      originType: _originType,
+                      destinationType: _destinationType,
+                      onEdit: _editRoute,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _ScrollSquashCard(
+                    child: _ConfirmRideCard(
+                      rideStatus: _rideStatus,
+                      isUpdating: _isUpdatingRide,
+                      onSkip: () => _updateRideResponse('Ride Skipped'),
+                      onConfirm: () => _updateRideResponse('Pickup Confirmed'),
+                      onEditResponse: () {
+                        setState(() => _rideStatus = 'Awaiting confirmation');
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _ScrollSquashCard(
+                    child: _ArrivalWidget(
+                      origin: _origin,
+                      destination: _destination,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ContactButton(
+                          icon: Icons.call_outlined,
+                          label: 'Call driver',
+                          onPressed: () =>
+                              _showMessage('Calling David Makhubela…'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ContactButton(
+                          icon: Icons.chat_bubble_outline,
+                          label: 'Message Driver',
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (context) => DriverMessagingPage(
+                                pickupAddress: _origin,
+                                pickupLocation: _originLocation,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

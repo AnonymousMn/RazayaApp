@@ -1,10 +1,26 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:flutter_application_1/main.dart';
+import 'package:flutter_application_1/open_street_map.dart';
 
-Future<void> _pumpApp(WidgetTester tester) async {
-  await tester.pumpWidget(const MyApp());
+String _greetingForCurrentTime() {
+  final hour = DateTime.now().hour;
+  if (hour >= 5 && hour < 12) return 'Good Morning,';
+  if (hour >= 12 && hour < 17) return 'Good Afternoon,';
+  if (hour >= 17 && hour < 21) return 'Good Evening,';
+  return 'Good Night,';
+}
+
+Future<void> _pumpApp(
+  WidgetTester tester, {
+  OpenStreetMapGeocodingService? geocodingService,
+}) async {
+  await tester.pumpWidget(MyApp(geocodingService: geocodingService));
   await tester.pump(const Duration(milliseconds: 800));
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('Explore the app preview'));
@@ -23,6 +39,7 @@ void main() {
       find.text('Preview mode · server sync is not configured'),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('startup-skeleton')), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
@@ -35,7 +52,7 @@ void main() {
     await tester.tap(find.text('Explore the app preview'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Good Morning,'), findsOneWidget);
+    expect(find.text(_greetingForCurrentTime()), findsOneWidget);
     expect(find.text('Preview mode · changes are not synced'), findsOneWidget);
   });
 
@@ -116,7 +133,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Close profile settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Good Morning,'), findsOneWidget);
+    expect(find.text(_greetingForCurrentTime()), findsOneWidget);
     expect(find.text('Profile settings'), findsNothing);
   });
 
@@ -156,8 +173,8 @@ void main() {
   ) async {
     await _pumpApp(tester);
 
-    expect(find.text('Good Morning,'), findsOneWidget);
-    expect(find.text('Thami!'), findsOneWidget);
+    expect(find.text(_greetingForCurrentTime()), findsOneWidget);
+    expect(find.text('Guest!'), findsOneWidget);
     expect(find.text('Soshanguve').first, findsOneWidget);
     expect(find.text('Pretoria Boys').first, findsOneWidget);
     expect(find.text('Driver: David Makhubela'), findsOneWidget);
@@ -218,7 +235,48 @@ void main() {
   });
 
   testWidgets('edits the route', (tester) async {
-    await _pumpApp(tester);
+    final service = OpenStreetMapGeocodingService(
+      endpoint: Uri.parse('https://nominatim.test'),
+      client: MockClient((request) async {
+        final isPickup = request.url.queryParameters['q'] == 'Hatfield';
+        return http.Response(
+          jsonEncode([
+            {
+              'display_name': isPickup
+                  ? 'Hatfield, Pretoria'
+                  : 'Pretoria Boys School, Pretoria',
+              'lat': isPickup ? '-25.750001' : '-25.740001',
+              'lon': isPickup ? '28.233301' : '28.243301',
+            },
+          ]),
+          200,
+        );
+      }),
+    );
+    addTearDown(service.dispose);
+    await _pumpApp(tester, geocodingService: service);
+
+    expect(find.text('Edit'), findsNothing);
+    final pickupCard = tester.widget<Container>(
+      find.byKey(const ValueKey('route-origin-stop')),
+    );
+    expect(
+      (pickupCard.decoration! as BoxDecoration).color,
+      const Color(0xFFEAF5EB),
+    );
+    final pickupLabel = find.byKey(const ValueKey('route-origin-heading'));
+    final dropoffLabel = find.byKey(
+      const ValueKey('route-destination-heading'),
+    );
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('School'), findsOneWidget);
+    expect(
+      tester.getTopLeft(pickupLabel).dx,
+      lessThan(tester.getTopLeft(dropoffLabel).dx),
+    );
+    await tester.drag(pickupLabel, const Offset(-48, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
 
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
@@ -227,18 +285,117 @@ void main() {
       find.widgetWithText(TextField, 'Soshanguve'),
       'Hatfield',
     );
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hatfield, Pretoria'));
+    await tester.pumpAndSettle();
+
     await tester.enterText(
       find.widgetWithText(TextField, 'Pretoria Boys'),
       'School',
     );
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pretoria Boys School, Pretoria'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pump();
     expect(find.text('Saving preview…'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
 
-    expect(find.text('Hatfield').first, findsOneWidget);
-    expect(find.text('School').first, findsOneWidget);
+    expect(find.text('Hatfield, Pretoria').first, findsOneWidget);
+    expect(find.text('Pretoria Boys School, Pretoria').first, findsOneWidget);
+
+    final messageButton = find.text('Message Driver');
+    await tester.ensureVisible(messageButton);
+    await tester.tap(messageButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Share pickup location'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Latitude: -25.750001'), findsOneWidget);
+    expect(find.textContaining('Longitude: 28.233301'), findsOneWidget);
+  });
+
+  testWidgets('route edit swipe stretches at its limit and springs back', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+
+    final pickup = find.byKey(const ValueKey('route-origin-heading'));
+    await tester.ensureVisible(pickup);
+    final initialLeft = tester.getTopLeft(pickup).dx;
+    final gesture = await tester.startGesture(tester.getCenter(pickup));
+    for (var step = 0; step < 10; step++) {
+      await gesture.moveBy(
+        const Offset(-20, 0),
+        timeStamp: Duration(milliseconds: 16 * (step + 1)),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(tester.getTopLeft(pickup).dx, lessThan(initialLeft - 84));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(pickup).dx, closeTo(initialLeft - 84, 1));
+    expect(find.text('Edit'), findsOneWidget);
+
+    final openPosition = tester.getCenter(pickup);
+    final closeGesture = await tester.startGesture(openPosition);
+    for (var step = 0; step < 10; step++) {
+      await closeGesture.moveBy(
+        const Offset(20, 0),
+        timeStamp: Duration(milliseconds: 16 * (step + 1)),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.getTopLeft(pickup).dx, greaterThan(initialLeft));
+
+    await closeGesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(pickup).dx, closeTo(initialLeft, 1));
+    expect(find.text('Edit'), findsNothing);
+  });
+
+  testWidgets('cards squash and stretch while vertically scrolling', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+
+    final pickup = find.byKey(const ValueKey('route-origin-heading'));
+    final transform = find.byKey(const ValueKey('route-card-squash'));
+    final gesture = await tester.startGesture(tester.getCenter(pickup));
+    for (var step = 0; step < 10; step++) {
+      await gesture.moveBy(
+        const Offset(0, -12),
+        timeStamp: Duration(milliseconds: 16 * (step + 1)),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    final activeTransform = tester
+        .widget<AnimatedContainer>(transform)
+        .transform!;
+    final isSquashed = activeTransform.storage[0] < 1;
+    expect(activeTransform.storage[0] == 1, isFalse);
+    expect(
+      isSquashed
+          ? activeTransform.storage[5] > 1
+          : activeTransform.storage[5] < 1,
+      isTrue,
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final idleTransform = tester
+        .widget<AnimatedContainer>(transform)
+        .transform!;
+    expect(idleTransform.storage[0], 1);
+    expect(idleTransform.storage[5], 1);
   });
 
   testWidgets('opens driver messaging and sends a text message', (
@@ -253,9 +410,20 @@ void main() {
 
     expect(find.text('David Makhubela'), findsOneWidget);
     expect(
-      find.text('Hi Thami, I’m on my way. I’ll be there by 6:30 AM.'),
+      find.text('Hi Guest, I’m on my way. I’ll be there by 6:30 AM.'),
       findsOneWidget,
     );
+
+    await tester.tap(find.byTooltip('Share pickup location'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Select a pickup address from OpenStreetMap to share its coordinates.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'I will be outside.');
     await tester.tap(find.byTooltip('Send message'));
@@ -267,6 +435,36 @@ void main() {
     expect(find.text('I will be outside.'), findsOneWidget);
     expect(
       find.text('Message added to preview only; it was not sent.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('adds selected pickup coordinates to the driver chat preview', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DriverMessagingPage(
+          pickupAddress: 'Hatfield, Pretoria',
+          pickupLocation: const OpenStreetMapPlace(
+            displayName: 'Hatfield, Pretoria',
+            latitude: -25.750001,
+            longitude: 28.233301,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Share pickup location'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Pickup: Hatfield, Pretoria'), findsOneWidget);
+    expect(find.textContaining('Latitude: -25.750001'), findsOneWidget);
+    expect(find.textContaining('Longitude: 28.233301'), findsOneWidget);
+    expect(
+      find.text('Location added to preview only; it was not sent.'),
       findsOneWidget,
     );
   });

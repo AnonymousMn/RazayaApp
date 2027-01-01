@@ -7,8 +7,9 @@ RazayaApp is a Flutter mobile app for arranging and tracking school rides. The c
 - View the daily pickup and drop-off route
 - Confirm or skip a ride with a slide gesture
 - Review trip progress, remaining distance, and estimated arrival
-- Edit pickup and destination details
+- Edit pickup and destination details with OpenStreetMap address suggestions
 - Open a driver chat and send demo messages
+- Add selected pickup latitude and longitude to the driver chat preview
 - Complete a rider profile and select a profile photo
 - Browse the app on Android, iOS, web, Windows, macOS, or Linux
 
@@ -17,6 +18,7 @@ RazayaApp is a Flutter mobile app for arranging and tracking school rides. The c
 - Flutter and Dart
 - Material 3
 - `material_ui`
+- `http` for the configured geocoding service
 - `image_picker`
 - `flutter_test` for widget tests
 
@@ -38,6 +40,22 @@ flutter doctor
 flutter pub get
 flutter run
 ```
+
+To enable address suggestions, deploy a Nominatim-compatible service you control
+and pass its base URL (the app appends `/search`):
+
+```bash
+flutter run --dart-define=OSM_NOMINATIM_URL=https://geocoder.example.org
+```
+
+For web builds, the service must allow the app origin through CORS.
+
+The public Nominatim endpoint is intentionally not used: its
+[usage policy](https://operations.osmfoundation.org/policies/nominatim/)
+prohibits client-side autocomplete and requests that personal data not be sent.
+Until a compatible endpoint is configured, address entry remains available
+but suggestions cannot be loaded. Driver location messages are currently added
+to the local preview only; no messaging backend is connected.
 
 To choose a specific target:
 

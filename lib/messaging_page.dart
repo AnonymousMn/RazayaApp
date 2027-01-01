@@ -1,7 +1,14 @@
 part of 'main.dart';
 
 class DriverMessagingPage extends StatefulWidget {
-  const DriverMessagingPage({super.key});
+  const DriverMessagingPage({
+    super.key,
+    this.pickupAddress = '',
+    this.pickupLocation,
+  });
+
+  final String pickupAddress;
+  final OpenStreetMapPlace? pickupLocation;
 
   @override
   State<DriverMessagingPage> createState() => _DriverMessagingPageState();
@@ -11,7 +18,7 @@ class _DriverMessagingPageState extends State<DriverMessagingPage> {
   final _messageController = TextEditingController();
   final _messages = <_ChatMessage>[
     const _ChatMessage(
-      text: 'Hi Thami, I’m on my way. I’ll be there by 6:30 AM.',
+      text: 'Hi Guest, I’m on my way. I’ll be there by 6:30 AM.',
       isMine: false,
     ),
     const _ChatMessage(text: 'Thanks, I’ll be ready.', isMine: true),
@@ -62,6 +69,39 @@ class _DriverMessagingPageState extends State<DriverMessagingPage> {
     });
   }
 
+  void _sharePickupLocation() {
+    final location = widget.pickupLocation;
+    if (location == null) {
+      _showMessage(
+        'Select a pickup address from OpenStreetMap to share its coordinates.',
+      );
+      return;
+    }
+    if (_isSending) return;
+
+    FocusScope.of(context).unfocus();
+    setState(() => _isSending = true);
+    Future<void>.delayed(_previewActionDelay, () {
+      if (!mounted) return;
+      final latitude = location.latitude.toStringAsFixed(6);
+      final longitude = location.longitude.toStringAsFixed(6);
+      setState(() {
+        _messages.add(
+          _ChatMessage(
+            text:
+                'Pickup: ${widget.pickupAddress}\n'
+                'Latitude: $latitude\n'
+                'Longitude: $longitude\n'
+                'https://www.openstreetmap.org/?mlat=$latitude&mlon=$longitude',
+            isMine: true,
+          ),
+        );
+        _isSending = false;
+      });
+      _showMessage('Location added to preview only; it was not sent.');
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -107,6 +147,11 @@ class _DriverMessagingPageState extends State<DriverMessagingPage> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Share pickup location',
+            onPressed: _isSending ? null : _sharePickupLocation,
+            icon: const Icon(Icons.location_on_outlined),
+          ),
           IconButton(
             tooltip: 'Call driver',
             onPressed: () => _showMessage('Calling David Makhubela…'),

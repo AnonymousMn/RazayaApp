@@ -1,6 +1,6 @@
 part of 'main.dart';
 
-class _RouteCard extends StatelessWidget {
+class _RouteCard extends StatefulWidget {
   const _RouteCard({
     required this.origin,
     required this.destination,
@@ -16,91 +16,240 @@ class _RouteCard extends StatelessWidget {
   final VoidCallback onEdit;
 
   @override
+  State<_RouteCard> createState() => _RouteCardState();
+}
+
+class _RouteCardState extends State<_RouteCard> {
+  static const _editActionWidth = 84.0;
+  static const _maxRubberBandOffset = 24.0;
+  double _offset = 0;
+  double _dragPosition = 0;
+  bool _isDragging = false;
+
+  double _rubberBandOffset(double position) {
+    if (position > 0) {
+      return (position * 0.25).clamp(0, _maxRubberBandOffset).toDouble();
+    }
+    if (position < -_editActionWidth) {
+      final overdrag = (-_editActionWidth - position) * 0.25;
+      return -_editActionWidth -
+          overdrag.clamp(0, _maxRubberBandOffset).toDouble();
+    }
+    return position;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return _GlassCard(
-      padding: const EdgeInsets.fromLTRB(18, 15, 12, 15),
-      child: Row(
-        children: [
-          const SizedBox(
-            width: 30,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.radio_button_checked, color: _green, size: 18),
-                SizedBox(height: 4),
-                SizedBox(height: 15, child: VerticalDivider(width: 1)),
-                SizedBox(height: 4),
-                Icon(Icons.location_on_outlined, color: _ink, size: 20),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'PICKUP · ${originType.toUpperCase()}',
-                  style: const TextStyle(
-                    color: _muted,
-                    fontSize: 12,
-                    letterSpacing: 0.7,
-                    fontWeight: FontWeight.w700,
+    return GestureDetector(
+      onHorizontalDragStart: (_) {
+        setState(() {
+          _isDragging = true;
+          _dragPosition = _offset;
+        });
+      },
+      onHorizontalDragUpdate: (details) {
+        setState(() {
+          _dragPosition += details.delta.dx;
+          _offset = _rubberBandOffset(_dragPosition);
+        });
+      },
+      onHorizontalDragEnd: (_) {
+        setState(() {
+          _isDragging = false;
+          _offset = _offset < -24 ? -_editActionWidth : 0;
+        });
+      },
+      onHorizontalDragCancel: () {
+        setState(() {
+          _isDragging = false;
+          _offset = 0;
+        });
+      },
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            if (_offset < -8)
+              Positioned.fill(
+                child: Container(
+                  color: const Color(0xFFE3F1E4),
+                  alignment: Alignment.centerRight,
+                  child: SizedBox(
+                    width: _editActionWidth,
+                    child: TextButton(
+                      onPressed: () {
+                        setState(() => _offset = 0);
+                        widget.onEdit();
+                      },
+                      style: TextButton.styleFrom(
+                        foregroundColor: _green,
+                        minimumSize: const Size(
+                          _editActionWidth,
+                          double.infinity,
+                        ),
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.edit_outlined, size: 20),
+                          SizedBox(height: 3),
+                          Text('Edit'),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                Text(
-                  origin,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
+              ),
+            AnimatedContainer(
+              duration: _isDragging
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              transform: Matrix4.translationValues(_offset, 0, 0),
+              child: _GlassCard(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _RouteStop(
+                        label: widget.originType,
+                        location: widget.origin,
+                        icon: _routeTypeIcon(widget.originType),
+                        isOrigin: true,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      width: 1,
+                      height: 64,
+                      color: const Color(0xFFDCE7DC),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _RouteStop(
+                        label: widget.destinationType,
+                        location: widget.destination,
+                        icon: _routeTypeIcon(widget.destinationType),
+                        isOrigin: false,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 7),
-                Text(
-                  'DROP-OFF · ${destinationType.toUpperCase()}',
-                  style: const TextStyle(
-                    color: _muted,
-                    fontSize: 12,
-                    letterSpacing: 0.7,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  destination,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          TextButton(
-            onPressed: onEdit,
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              backgroundColor: const Color(0xFFF5F8F5),
-              foregroundColor: _ink,
-              textStyle: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
               ),
             ),
-            child: const Text('Edit'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+IconData _routeTypeIcon(String type) {
+  switch (type.toLowerCase()) {
+    case 'home':
+      return Icons.home_outlined;
+    case 'school':
+      return Icons.school_outlined;
+    default:
+      return Icons.place_outlined;
+  }
+}
+
+class _RouteStop extends StatelessWidget {
+  const _RouteStop({
+    required this.label,
+    required this.location,
+    required this.icon,
+    required this.isOrigin,
+  });
+
+  final String label;
+  final String location;
+  final IconData icon;
+  final bool isOrigin;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: isOrigin ? const ValueKey('route-origin-stop') : null,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: isOrigin ? const Color(0xFFEAF5EB) : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        border: isOrigin ? Border.all(color: const Color(0xFFD8EBD9)) : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 25,
+                height: 25,
+                decoration: BoxDecoration(
+                  color: isOrigin
+                      ? const Color(0xFFD8EBD9)
+                      : const Color(0xFFF0F4F0),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: isOrigin ? _green : _muted, size: 15),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  key: ValueKey(
+                    isOrigin
+                        ? 'route-origin-heading'
+                        : 'route-destination-heading',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isOrigin ? _green : _muted,
+                    fontSize: 12,
+                    letterSpacing: 0.2,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Text(
+            location,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: _ink,
+              fontSize: 16,
+              height: 1.15,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+class _RouteSelection {
+  const _RouteSelection({
+    required this.origin,
+    required this.originType,
+    required this.originLocation,
+    required this.destination,
+    required this.destinationType,
+    required this.destinationLocation,
+  });
+
+  final String origin;
+  final String originType;
+  final OpenStreetMapPlace? originLocation;
+  final String destination;
+  final String destinationType;
+  final OpenStreetMapPlace? destinationLocation;
 }
 
 class _RouteEditorDialog extends StatefulWidget {
@@ -109,12 +258,18 @@ class _RouteEditorDialog extends StatefulWidget {
     required this.destination,
     required this.originType,
     required this.destinationType,
+    required this.originLocation,
+    required this.destinationLocation,
+    required this.geocodingService,
   });
 
   final String origin;
   final String destination;
   final String originType;
   final String destinationType;
+  final OpenStreetMapPlace? originLocation;
+  final OpenStreetMapPlace? destinationLocation;
+  final OpenStreetMapGeocodingService geocodingService;
 
   @override
   State<_RouteEditorDialog> createState() => _RouteEditorDialogState();
@@ -127,6 +282,8 @@ class _RouteEditorDialogState extends State<_RouteEditorDialog> {
   );
   late String _originType = widget.originType;
   late String _destinationType = widget.destinationType;
+  late OpenStreetMapPlace? _originLocation = widget.originLocation;
+  late OpenStreetMapPlace? _destinationLocation = widget.destinationLocation;
   bool _isSaving = false;
 
   @override
@@ -142,12 +299,17 @@ class _RouteEditorDialogState extends State<_RouteEditorDialog> {
     FocusScope.of(context).unfocus();
     await Future<void>.delayed(_previewActionDelay);
     if (!mounted) return;
-    Navigator.pop(context, [
-      _originController.text.trim(),
-      _originType,
-      _destinationController.text.trim(),
-      _destinationType,
-    ]);
+    Navigator.pop(
+      context,
+      _RouteSelection(
+        origin: _originController.text.trim(),
+        originType: _originType,
+        originLocation: _originLocation,
+        destination: _destinationController.text.trim(),
+        destinationType: _destinationType,
+        destinationLocation: _destinationLocation,
+      ),
+    );
   }
 
   @override
@@ -173,13 +335,14 @@ class _RouteEditorDialogState extends State<_RouteEditorDialog> {
               },
             ),
             const SizedBox(height: 12),
-            TextField(
+            _OsmAddressField(
               controller: _originController,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(
-                labelText: '$_originType address',
-                prefixIcon: const Icon(Icons.location_on_outlined),
-              ),
+              labelText: '$_originType address',
+              icon: Icons.location_on_outlined,
+              selectedLocation: _originLocation,
+              geocodingService: widget.geocodingService,
+              onLocationChanged: (location) =>
+                  setState(() => _originLocation = location),
             ),
             const SizedBox(height: 20),
             DropdownButtonFormField<String>(
@@ -197,13 +360,14 @@ class _RouteEditorDialogState extends State<_RouteEditorDialog> {
               },
             ),
             const SizedBox(height: 12),
-            TextField(
+            _OsmAddressField(
               controller: _destinationController,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(
-                labelText: '$_destinationType address',
-                prefixIcon: const Icon(Icons.flag_outlined),
-              ),
+              labelText: '$_destinationType address',
+              icon: Icons.flag_outlined,
+              selectedLocation: _destinationLocation,
+              geocodingService: widget.geocodingService,
+              onLocationChanged: (location) =>
+                  setState(() => _destinationLocation = location),
             ),
           ],
         ),
@@ -221,6 +385,253 @@ class _RouteEditorDialogState extends State<_RouteEditorDialog> {
                   indicatorColor: Colors.white,
                 )
               : const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+class _OsmAddressField extends StatefulWidget {
+  const _OsmAddressField({
+    required this.controller,
+    required this.labelText,
+    required this.icon,
+    required this.selectedLocation,
+    required this.geocodingService,
+    required this.onLocationChanged,
+  });
+
+  final TextEditingController controller;
+  final String labelText;
+  final IconData icon;
+  final OpenStreetMapPlace? selectedLocation;
+  final OpenStreetMapGeocodingService geocodingService;
+  final ValueChanged<OpenStreetMapPlace?> onLocationChanged;
+
+  @override
+  State<_OsmAddressField> createState() => _OsmAddressFieldState();
+}
+
+class _OsmAddressFieldState extends State<_OsmAddressField> {
+  static const _debounceDuration = Duration(milliseconds: 900);
+  final _focusNode = FocusNode();
+  Timer? _debounce;
+  List<OpenStreetMapPlace> _suggestions = const [];
+  String? _errorMessage;
+  int _searchGeneration = 0;
+  bool _hasSearched = false;
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String query) {
+    widget.onLocationChanged(null);
+    _debounce?.cancel();
+    final generation = ++_searchGeneration;
+    if (query.trim().length < 3) {
+      setState(() {
+        _isLoading = false;
+        _hasSearched = false;
+        _errorMessage = null;
+        _suggestions = const [];
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = false;
+      _hasSearched = false;
+      _errorMessage = null;
+      _suggestions = const [];
+    });
+    _debounce = Timer(
+      _debounceDuration,
+      () => _search(query.trim(), generation),
+    );
+  }
+
+  Future<void> _search(String query, int generation) async {
+    if (!mounted || generation != _searchGeneration) return;
+    setState(() => _isLoading = true);
+    try {
+      final suggestions = await widget.geocodingService.search(query);
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _suggestions = suggestions;
+        _isLoading = false;
+        _hasSearched = true;
+      });
+    } on OpenStreetMapException catch (error) {
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _errorMessage = error.message;
+        _isLoading = false;
+        _hasSearched = true;
+      });
+    } on FormatException {
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _errorMessage = 'OpenStreetMap returned invalid address results.';
+        _isLoading = false;
+        _hasSearched = true;
+      });
+    } on Exception {
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _errorMessage = 'Could not search addresses. Check your connection.';
+        _isLoading = false;
+        _hasSearched = true;
+      });
+    }
+  }
+
+  void _selectLocation(OpenStreetMapPlace location) {
+    _debounce?.cancel();
+    _searchGeneration++;
+    widget.controller.value = TextEditingValue(
+      text: location.displayName,
+      selection: TextSelection.collapsed(offset: location.displayName.length),
+    );
+    widget.onLocationChanged(location);
+    setState(() {
+      _suggestions = const [];
+      _errorMessage = null;
+      _isLoading = false;
+    });
+    _focusNode.unfocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedLocation = widget.selectedLocation;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: widget.controller,
+          focusNode: _focusNode,
+          textCapitalization: TextCapitalization.words,
+          onChanged: _onQueryChanged,
+          decoration: InputDecoration(
+            labelText: widget.labelText,
+            prefixIcon: Icon(widget.icon),
+            suffixIcon: _isLoading
+                ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+        if (selectedLocation != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 12),
+            child: Text(
+              'Selected coordinates: '
+              '${selectedLocation.latitude.toStringAsFixed(5)}, '
+              '${selectedLocation.longitude.toStringAsFixed(5)}',
+              style: const TextStyle(
+                color: _green,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        if (_errorMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8, left: 12),
+            child: Text(
+              _errorMessage!,
+              style: const TextStyle(color: Colors.red, fontSize: 12),
+            ),
+          ),
+        if (!_isLoading &&
+            _hasSearched &&
+            _errorMessage == null &&
+            _suggestions.isEmpty &&
+            _focusNode.hasFocus &&
+            widget.controller.text.trim().length >= 3)
+          const Padding(
+            padding: EdgeInsets.only(top: 8, left: 12),
+            child: Text(
+              'No matching places found.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+          ),
+        if (_suggestions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (final suggestion in _suggestions)
+                    InkWell(
+                      onTap: () => _selectLocation(suggestion),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              color: _green,
+                              size: 19,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    suggestion.displayName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: _ink,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '${suggestion.latitude.toStringAsFixed(5)}, '
+                                    '${suggestion.longitude.toStringAsFixed(5)}',
+                                    style: const TextStyle(
+                                      color: _muted,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        const Padding(
+          padding: EdgeInsets.only(top: 6, left: 12),
+          child: Text(
+            'Address search by OpenStreetMap contributors',
+            style: TextStyle(color: _muted, fontSize: 10),
+          ),
         ),
       ],
     );

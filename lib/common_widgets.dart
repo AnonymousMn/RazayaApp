@@ -56,6 +56,105 @@ class _LoadingLabel extends StatelessWidget {
   }
 }
 
+class _StartupSkeleton extends StatefulWidget {
+  const _StartupSkeleton({super.key});
+
+  @override
+  State<_StartupSkeleton> createState() => _StartupSkeletonState();
+}
+
+class _StartupSkeletonState extends State<_StartupSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    duration: const Duration(milliseconds: 900),
+    vsync: this,
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) =>
+            Opacity(opacity: 0.58 + _controller.value * 0.32, child: child),
+        child: const Column(
+          children: [
+            _StartupSkeletonCard(),
+            SizedBox(height: 10),
+            _StartupSkeletonCard(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StartupSkeletonCard extends StatelessWidget {
+  const _StartupSkeletonCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 66,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.76),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: const BoxDecoration(
+              color: Color(0xFFDDEBDD),
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FractionallySizedBox(
+                  widthFactor: 0.72,
+                  child: Container(
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDDEBDD),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FractionallySizedBox(
+                  widthFactor: 0.48,
+                  child: Container(
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE7EEE7),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MorphingNavigationPill extends StatelessWidget {
   const _MorphingNavigationPill({
     required this.selectedIndex,
@@ -309,6 +408,107 @@ class _GlassCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ScrollMotionView extends StatefulWidget {
+  const _ScrollMotionView({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ScrollMotionView> createState() => _ScrollMotionViewState();
+}
+
+class _ScrollMotionViewState extends State<_ScrollMotionView> {
+  bool _isScrolling = false;
+  ScrollDirection _direction = ScrollDirection.idle;
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    var isScrolling = _isScrolling;
+    var direction = _direction;
+
+    if (notification is ScrollStartNotification) {
+      isScrolling = true;
+    } else if (notification is UserScrollNotification) {
+      direction = notification.direction;
+      isScrolling = direction != ScrollDirection.idle;
+    } else if (notification is ScrollEndNotification) {
+      isScrolling = false;
+      direction = ScrollDirection.idle;
+    }
+
+    if (isScrolling != _isScrolling || direction != _direction) {
+      setState(() {
+        _isScrolling = isScrolling;
+        _direction = direction;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _ScrollMotionData(
+      isScrolling: _isScrolling,
+      direction: _direction,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _handleScrollNotification,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _ScrollMotionData extends InheritedWidget {
+  const _ScrollMotionData({
+    required this.isScrolling,
+    required this.direction,
+    required super.child,
+  });
+
+  final bool isScrolling;
+  final ScrollDirection direction;
+
+  static _ScrollMotionData? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<_ScrollMotionData>();
+  }
+
+  @override
+  bool updateShouldNotify(_ScrollMotionData oldWidget) =>
+      isScrolling != oldWidget.isScrolling || direction != oldWidget.direction;
+}
+
+class _ScrollSquashCard extends StatelessWidget {
+  const _ScrollSquashCard({this.animationKey, required this.child});
+
+  final Key? animationKey;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = _ScrollMotionData.maybeOf(context);
+    final isScrolling = motion?.isScrolling ?? false;
+    final isReverse = motion?.direction == ScrollDirection.reverse;
+    final scaleX = !isScrolling
+        ? 1.0
+        : isReverse
+        ? 0.99
+        : 1.01;
+    final scaleY = !isScrolling
+        ? 1.0
+        : isReverse
+        ? 1.02
+        : 0.98;
+
+    return AnimatedContainer(
+      key: animationKey,
+      duration: Duration(milliseconds: isScrolling ? 110 : 200),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.center,
+      transform: Matrix4.diagonal3Values(scaleX, scaleY, 1),
+      child: child,
     );
   }
 }
