@@ -2,10 +2,10 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
-const green = Color(0xff087d0b);
-const dark = Color(0xff133d29);
-const muted = Color(0xff53675c);
-const surface = Color(0xfff3f7f3);
+const green = Color(0xff2869b2);
+const dark = Color(0xff17324f);
+const muted = Color(0xff647386);
+const surface = Color(0xfff7f3e9);
 
 ThemeData buildAppTheme() => ThemeData(
   useMaterial3: true,
@@ -82,7 +82,7 @@ class GlassSurface extends StatelessWidget {
         margin: margin,
         padding: padding,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.66),
+          color: const Color(0xfffffdf7).withValues(alpha: 0.82),
           borderRadius: BorderRadius.circular(borderRadius),
           border: Border.all(color: Colors.white.withValues(alpha: 0.82)),
           boxShadow: [
@@ -108,12 +108,12 @@ class AppGlassBackground extends StatelessWidget {
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xfff9fcf9), Color(0xffedf5ef), Color(0xfff5f8f6)],
+        colors: [Color(0xfffffdf7), Color(0xfff2efe5), Color(0xfff8f5ed)],
       ),
     ),
     child: CustomPaint(
       painter: FractalMazePainter(
-        color: green.withValues(alpha: 0.045),
+        color: green.withValues(alpha: 0.04),
         strokeWidth: 1.1,
       ),
       child: const SizedBox.expand(),

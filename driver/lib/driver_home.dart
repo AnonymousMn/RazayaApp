@@ -1,10 +1,11 @@
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'dart:async';
+
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
 import 'driver_sections.dart';
 import 'driver_utils.dart';
-import 'fan_navigation_menu.dart';
 import 'operations.dart';
 import 'pages/connection_dialog.dart';
 import 'pages/pickup_map_page.dart';
@@ -31,6 +32,11 @@ class _DriverHomeState extends State<DriverHome> {
   LatLng? manifestLocation;
   String? manifestLocationError;
   bool loadingManifestLocation = false;
+  final Map<String, Json> navigationByPassenger = {};
+  final Map<String, String> navigationErrors = {};
+  Timer? navigationTimer;
+  bool refreshingNavigation = false;
+  bool navigationRefreshInProgress = false;
 
   List<Json> get passengers =>
       (state?['passengers'] as List? ?? []).cast<Json>();
@@ -52,6 +58,7 @@ class _DriverHomeState extends State<DriverHome> {
           state = result;
           error = null;
         });
+        _syncNavigationPolling();
       }
     } catch (e) {
       if (mounted) setState(() => error = cleanError(e));
@@ -65,26 +72,11 @@ class _DriverHomeState extends State<DriverHome> {
     }
   }
 
-  Future<void> showNavigation() async {
-    final selectedPage = await showGeneralDialog<int>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss navigation',
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (context, animation, secondaryAnimation) =>
-          FanNavigationMenu(
-            selectedPage: page > 3 ? 3 : page,
-            onSelect: (destination) => Navigator.pop(context, destination),
-            onClose: () => Navigator.pop(context),
-          ),
-      transitionBuilder: (context, animation, secondaryAnimation, child) =>
-          FadeTransition(opacity: animation, child: child),
-    );
-    if (selectedPage != null && mounted) await selectPage(selectedPage);
-  }
-
   Future<void> refreshManifestLocation() async {
+    if (operations is ApiOperations && trip != null) {
+      await refreshNavigation();
+      return;
+    }
     if (loadingManifestLocation) return;
     setState(() {
       loadingManifestLocation = true;
@@ -115,7 +107,11 @@ class _DriverHomeState extends State<DriverHome> {
     setState(() => busy = true);
     try {
       final result = await operations.act(action, data);
-      if (mounted) setState(() => state = result);
+      if (mounted) {
+        setState(() => state = result);
+        _syncNavigationPolling();
+        if (trip != null) unawaited(refreshNavigation());
+      }
       return true;
     } catch (e) {
       if (mounted) notify(cleanError(e));
@@ -123,6 +119,116 @@ class _DriverHomeState extends State<DriverHome> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  void _syncNavigationPolling() {
+    final shouldPoll = operations is ApiOperations && trip != null;
+    if (shouldPoll && navigationTimer == null) {
+      navigationTimer = Timer.periodic(
+        const Duration(seconds: 20),
+        (_) => unawaited(refreshNavigation()),
+      );
+      unawaited(refreshNavigation());
+    } else if (!shouldPoll && navigationTimer != null) {
+      navigationTimer?.cancel();
+      navigationTimer = null;
+      navigationByPassenger.clear();
+      navigationErrors.clear();
+      refreshingNavigation = false;
+    }
+  }
+
+  Future<void> refreshNavigation() async {
+    final currentTrip = trip;
+    final currentOperations = operations;
+    if (currentTrip == null ||
+        currentOperations is! ApiOperations ||
+        navigationRefreshInProgress) {
+      return;
+    }
+    navigationRefreshInProgress = true;
+    if (mounted) {
+      setState(() {
+        refreshingNavigation = true;
+        loadingManifestLocation = true;
+        manifestLocationError = null;
+      });
+    }
+    try {
+      final tripId = currentTrip['id'].toString();
+      try {
+        final position = await currentDriverPosition();
+        if (mounted) {
+          setState(() {
+            manifestLocation = LatLng(position.latitude, position.longitude);
+          });
+        }
+        await currentOperations.updateLocation(tripId, {
+          'latitude': position.latitude,
+          'longitude': position.longitude,
+          'accuracy': position.accuracy,
+          'speed': position.speed >= 0 ? position.speed : null,
+          'heading': position.heading >= 0 ? position.heading : null,
+          'recordedAt': position.timestamp.toUtc().toIso8601String(),
+        });
+        if (mounted) setState(() => manifestLocationError = null);
+      } catch (e) {
+        if (mounted) {
+          setState(() => manifestLocationError = cleanError(e));
+        }
+      }
+
+      final activePassengerIds = statuses.entries
+          .where((entry) => !terminalStatuses.contains(entry.value))
+          .map((entry) => entry.key.toString())
+          .toList();
+      await Future.wait<void>([
+        for (final passengerId in activePassengerIds)
+          (() async {
+            try {
+              final result = await currentOperations.navigation(
+                tripId,
+                passengerId,
+              );
+              if (!mounted) return;
+              setState(() {
+                navigationByPassenger[passengerId] = result;
+                navigationErrors.remove(passengerId);
+              });
+            } catch (e) {
+              if (!mounted) return;
+              setState(() {
+                final previous = navigationByPassenger[passengerId];
+                if (previous != null) {
+                  navigationByPassenger[passengerId] = {
+                    ...previous,
+                    'available': false,
+                    'etaAt': null,
+                    'remainingSeconds': null,
+                    'progress': null,
+                    'unavailableReason': 'Navigation could not be refreshed.',
+                  };
+                }
+                navigationErrors[passengerId] = cleanError(e);
+              });
+            }
+          })(),
+      ]);
+    } finally {
+      navigationRefreshInProgress = false;
+      if (mounted) {
+        setState(() {
+          refreshingNavigation = false;
+          loadingManifestLocation = false;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    navigationTimer?.cancel();
+    super.dispose();
   }
 
   void notify(String message) =>
@@ -244,6 +350,7 @@ class _DriverHomeState extends State<DriverHome> {
           page = 0;
           error = null;
         });
+        _syncNavigationPolling();
       }
     } catch (e) {
       if (mounted) notify(cleanError(e));
@@ -258,6 +365,7 @@ class _DriverHomeState extends State<DriverHome> {
       demo = true;
       page = 0;
     });
+    _syncNavigationPolling();
     await refresh();
     if (previous is ApiOperations) {
       try {
@@ -295,6 +403,10 @@ class _DriverHomeState extends State<DriverHome> {
       onUpdateStatus: changeStatus,
       onSetPickup: setPickupLocation,
       onNavigate: navigateToPickup,
+      navigation: navigationByPassenger,
+      navigationErrors: navigationErrors,
+      refreshingNavigation: refreshingNavigation,
+      onRefreshNavigation: () => unawaited(refreshNavigation()),
     ),
     2 => TransactionsPage(
       currency: currency,
@@ -387,7 +499,7 @@ class _DriverHomeState extends State<DriverHome> {
                             ),
                     )
                   : ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                       children: [
                         if (demo)
                           Padding(
@@ -424,12 +536,32 @@ class _DriverHomeState extends State<DriverHome> {
         ),
       ],
     ),
-    floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-    floatingActionButton: FloatingActionButton.extended(
-      tooltip: 'Open navigation',
-      onPressed: showNavigation,
-      icon: const Icon(Icons.add),
-      label: const Text('Menu'),
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: page > 3 ? 3 : page,
+      onDestinationSelected: (selectedPage) =>
+          unawaited(selectPage(selectedPage)),
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.dashboard_outlined),
+          selectedIcon: Icon(Icons.dashboard_rounded),
+          label: 'Home',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.route_outlined),
+          selectedIcon: Icon(Icons.route_rounded),
+          label: 'Trips',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.swap_horiz_outlined),
+          selectedIcon: Icon(Icons.swap_horiz_rounded),
+          label: 'Transact',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.more_horiz),
+          selectedIcon: Icon(Icons.more_horiz_rounded),
+          label: 'More',
+        ),
+      ],
     ),
   );
 }

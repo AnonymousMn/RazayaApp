@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
@@ -25,7 +24,13 @@ class ApiOperations implements Operations {
         await (body == null
                 ? http.get(uri, headers: headers)
                 : http.post(uri, headers: headers, body: jsonEncode(body)))
-            .timeout(Duration(seconds: path == '/action' ? 30 : 15));
+            .timeout(
+              Duration(
+                seconds: path == '/action' || path.contains('/navigation')
+                    ? 30
+                    : 15,
+              ),
+            );
     final result = jsonDecode(response.body) as Json;
     if (response.statusCode >= 400) {
       throw Exception(result['error'] ?? 'Request failed');
@@ -38,6 +43,13 @@ class ApiOperations implements Operations {
   @override
   Future<Json> act(String action, Json data) =>
       request('/action', {'action': action, 'data': data});
+
+  Future<Json> updateLocation(String tripId, Json location) =>
+      request('/api/v1/trips/$tripId/location', location);
+
+  Future<Json> navigation(String tripId, String passengerId) => request(
+    '/api/v1/trips/$tripId/navigation?passengerId=${Uri.encodeQueryComponent(passengerId)}',
+  );
 }
 
 class DemoOperations implements Operations {
@@ -146,36 +158,9 @@ class DemoOperations implements Operations {
         passenger['pickup_longitude'] = longitude;
         passenger['eta'] = null;
       case 'eta':
-        final passenger = passengers
-            .where((p) => p['id'].toString() == data['id'].toString())
-            .firstOrNull;
-        if (passenger == null) throw Exception('Passenger not found');
-        final latitude = double.tryParse(
-          passenger['pickup_latitude']?.toString() ?? '',
+        throw Exception(
+          'A driving ETA is unavailable in demo mode. Connect to a configured routing service.',
         );
-        final longitude = double.tryParse(
-          passenger['pickup_longitude']?.toString() ?? '',
-        );
-        if (latitude == null || longitude == null) {
-          throw Exception('Passenger pickup location is not set');
-        }
-        final originLatitude = (data['latitude'] as num).toDouble();
-        final originLongitude = (data['longitude'] as num).toDouble();
-        final expires = DateTime.now().toUtc().add(const Duration(minutes: 25));
-        passenger['eta'] = {
-          'minutes': 25,
-          'distance_meters': _distanceMeters(
-            originLatitude,
-            originLongitude,
-            latitude,
-            longitude,
-          ),
-          'route_points': [
-            [originLatitude, originLongitude],
-            [latitude, longitude],
-          ],
-          'expires_at': expires.toIso8601String(),
-        };
       case 'start':
         if (trip != null) {
           throw Exception('A trip is already running');
@@ -224,26 +209,6 @@ class DemoOperations implements Operations {
     return copy();
   }
 }
-
-int _distanceMeters(
-  double latitude1,
-  double longitude1,
-  double latitude2,
-  double longitude2,
-) {
-  const earthRadius = 6371000.0;
-  final deltaLatitude = _radians(latitude2 - latitude1);
-  final deltaLongitude = _radians(longitude2 - longitude1);
-  final a =
-      math.sin(deltaLatitude / 2) * math.sin(deltaLatitude / 2) +
-      math.cos(_radians(latitude1)) *
-          math.cos(_radians(latitude2)) *
-          math.sin(deltaLongitude / 2) *
-          math.sin(deltaLongitude / 2);
-  return (earthRadius * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))).round();
-}
-
-double _radians(double value) => value * math.pi / 180;
 
 const terminalStatuses = {'Dropped off', 'Absent', 'Cancelled'};
 const allowedTransitions = <String, Set<String>>{
